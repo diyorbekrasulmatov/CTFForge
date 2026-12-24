@@ -1,0 +1,35 @@
+# Reference & local runtime data
+_reference/
+data/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python
+backend/.venv/
+.venv/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Runtime artifacts / logs / local dbs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+*.pid

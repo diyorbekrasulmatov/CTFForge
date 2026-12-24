@@ -1,0 +1,126 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ctfforge
+      POSTGRES_USER: ctfforge
+      POSTGRES_PASSWORD: ${CTFFORGE_DB_PASSWORD:?Set CTFFORGE_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ctfforge -d ctfforge"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - offline_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - offline_internal
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      CTFFORGE_RUN_MODE: ${CTFFORGE_RUN_MODE:-prod}
+      CTFFORGE_SECRET_KEY: ${CTFFORGE_SECRET_KEY:?Set CTFFORGE_SECRET_KEY}
+      CTFFORGE_ENCRYPTION_KEYS: ${CTFFORGE_ENCRYPTION_KEYS:?Set CTFFORGE_ENCRYPTION_KEYS}
+      CTFFORGE_DATABASE_URL: postgresql+psycopg://ctfforge:${CTFFORGE_DB_PASSWORD}@postgres:5432/ctfforge
+      CTFFORGE_REDIS_URL: redis://redis:6379/0
+      CTFFORGE_JOB_BACKEND: ${CTFFORGE_JOB_BACKEND:-inline}
+      CTFFORGE_STORAGE_DIR: /var/lib/ctfforge/blobs
+      CTFFORGE_WORKDIR_DIR: /var/lib/ctfforge/work
+      CTFFORGE_AUTH_ENABLED: "true"
+      CTFFORGE_ALLOW_HOST_EXECUTION: "${CTFFORGE_ALLOW_HOST_EXECUTION:-false}"
+      CTFFORGE_COOKIE_SECURE: ${CTFFORGE_COOKIE_SECURE:-true}
+      CTFFORGE_ALLOWED_ORIGINS: ${CTFFORGE_ALLOWED_ORIGINS:-https://127.0.0.1:8443,https://localhost:8443}
+      CTFFORGE_DEBUG: "false"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    volumes:
+      - artifacts:/var/lib/ctfforge
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,noexec,nosuid,nodev
+    networks:
+      - internal
+      - offline_internal
+
+  worker-offline:
+    profiles:
+      - rq-experimental
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      CTFFORGE_RUN_MODE: ${CTFFORGE_RUN_MODE:-prod}
+      CTFFORGE_SECRET_KEY: ${CTFFORGE_SECRET_KEY:?Set CTFFORGE_SECRET_KEY}
+      CTFFORGE_ENCRYPTION_KEYS: ${CTFFORGE_ENCRYPTION_KEYS:?Set CTFFORGE_ENCRYPTION_KEYS}
+      CTFFORGE_DATABASE_URL: postgresql+psycopg://ctfforge:${CTFFORGE_DB_PASSWORD}@postgres:5432/ctfforge
+      CTFFORGE_REDIS_URL: redis://redis:6379/0
+      CTFFORGE_JOB_BACKEND: rq
+      CTFFORGE_STORAGE_DIR: /var/lib/ctfforge/blobs
+      CTFFORGE_WORKDIR_DIR: /var/lib/ctfforge/work
+      CTFFORGE_WORKER_PROFILE: offline
+    volumes:
+      - artifacts:/var/lib/ctfforge
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=256M,nosuid,nodev
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - offline_internal
+
+volumes:
+  pgdata:
+  redisdata:
+  artifacts:
+
+networks:
+  internal:
+    driver: bridge
+  offline_internal:
+    driver: bridge
+    internal: true

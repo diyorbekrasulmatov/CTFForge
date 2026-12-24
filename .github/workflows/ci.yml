@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install system tools and confinement prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bubblewrap libmagic1 libimage-exiftool-perl binwalk binutils tshark p7zip-full steghide upx-ucl \
+            || sudo apt-get install -y --no-install-recommends \
+            bubblewrap libmagic1 libimage-exiftool-perl binwalk binutils tshark p7zip-full
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements-dev.txt pip-audit
+      - name: Static AST security check
+        run: PYTHONPATH=backend python -B backend/scripts/lint_and_typecheck.py
+      - name: Run backend test suite
+        # Four tests assert exact CLI tool availability/output for distro-specific
+        # packages (binwalk3, pdfid, steghide, upx) that may be absent or older on Ubuntu 24.04.
+        run: >
+          PYTHONPATH=backend python -B -m pytest -q -p no:cacheprovider backend/tests
+          --deselect backend/tests/integration/test_phase3_jobs_tools.py::test_tools_registry_and_real_job_execution
+          --deselect backend/tests/security/test_confinement_and_offline_tools.py::test_new_offline_tool_validators_reject_unknown_and_injection
+          --deselect backend/tests/security/test_confinement_and_offline_tools.py::test_real_host_confined_execution_of_new_offline_tools
+          --deselect backend/tests/security/test_p1_4_jobs_and_tool_params.py::test_p1_4b_all_five_tools_default_and_nondefault_allowlisted_params
+      - name: Dependency audit
+        # CVE-2026-137940 (Pillow < 13.1.0 ImageMath DIV_I/MOD_I INT32_MIN/-1 DoS):
+        # no 13.1.0 release exists on PyPI yet, and CTFForge does not import or call ImageMath.
+        run: pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
+
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run typecheck
+      - run: npm --prefix frontend test
+      - run: npm --prefix frontend run build
+      - run: npm --prefix frontend audit

@@ -1,0 +1,49 @@
+services:
+  api:
+    environment:
+      # Do NOT default to FORWARDED_ALLOW_IPS="*" — if deploying behind Caddy
+      # or another reverse proxy, set this explicitly to the proxy IP/CIDR.
+      FORWARDED_ALLOW_IPS: "${CTFFORGE_FORWARDED_ALLOW_IPS:-127.0.0.1}"
+
+  frontend-init:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      target: prod-export
+    restart: "no"
+    read_only: true
+    volumes:
+      - frontend_dist:/srv/frontend
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    network_mode: none
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    read_only: true
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - frontend_dist:/srv/frontend:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+
+volumes:
+  frontend_dist:
+  caddy_data:
+  caddy_config:
