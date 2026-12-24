@@ -84,14 +84,14 @@ def validate_and_build_command(
     if not target_relpath.startswith("./") or ".." in target_relpath or target_relpath.startswith("-"):
         raise ValueError("Invalid target artifact relative path")
 
-    binary_path = spec.resolve_binary()
-    if binary_path is None:
-        raise FileNotFoundError(f"Tool binary unavailable for '{tool_id}'")
-
     try:
         model = spec.param_model.model_validate(params or {})
     except ValidationError as exc:
         raise ValueError(f"Invalid parameters for '{tool_id}': {exc}") from exc
+
+    binary_path = spec.resolve_binary()
+    if binary_path is None:
+        raise FileNotFoundError(f"Tool binary unavailable for '{tool_id}'")
 
     argv: list[str] = [binary_path]
 
@@ -117,8 +117,11 @@ def validate_and_build_command(
     elif isinstance(model, BinwalkParams):
         if Path(binary_path).name == "binwalk3":
             argv.extend(["-t", "1"])
-        if model.search_all:
-            argv.append("-a")
+            if model.search_all:
+                argv.append("-a")
+        else:
+            if model.search_all:
+                argv.append("-I")
         if model.verbose:
             argv.append("-v")
         argv.append(target_relpath)

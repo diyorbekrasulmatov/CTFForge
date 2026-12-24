@@ -194,7 +194,7 @@ make test     # Backend pytest suite + frontend unit tests (37 suites)
 make build    # TypeScript check + Vite production bundle
 ```
 
-In GitHub Actions (`.github/workflows/ci.yml`), four backend tests that check distro-specific CLI tool versions (`binwalk3`, `pdfid`, `steghide`, `upx`) are deselected on Ubuntu 24.04 runners, and `pip-audit` ignores `CVE-2026-137940` (Pillow `< 13.1.0` `ImageMath` overflow DoS — `13.1.0` is not yet released on PyPI, and CTFForge does not import or call `ImageMath`). See [docs/TESTING.md](docs/TESTING.md) for details.
+In GitHub Actions (`.github/workflows/ci.yml`), the full backend pytest suite, AST security check, frontend typecheck, unit tests, production build, `pip-audit`, and `npm audit` run on every push and pull request. `pip-audit` currently ignores `CVE-2026-137940` (Pillow `< 13.1.0` `ImageMath` overflow DoS — `13.1.0` is not yet released on PyPI, and CTFForge does not import or call `ImageMath`). See [docs/TESTING.md](docs/TESTING.md) for details.
 
 ---
 

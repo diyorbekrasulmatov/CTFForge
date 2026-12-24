@@ -461,7 +461,7 @@ def test_p1_4b_all_five_tools_default_and_nondefault_allowlisted_params(
             png_fid,
             {"search_all": True, "verbose": True},
             {"search_all": True, "verbose": True},
-            ["-a", "-v", "./target_artifact"],
+            ["-v", "./target_artifact"],
         ),
         # 5. tshark: defaults (max_packets=500) + dns mode with max_packets=5000
         (
@@ -494,6 +494,9 @@ def test_p1_4b_all_five_tools_default_and_nondefault_allowlisted_params(
             assert tok in body["equivalent_cli"]
         if tool_id == "binwalk":
             assert " -e" not in body["equivalent_cli"]
+            if req_params.get("search_all"):
+                expected_all_flag = "-a" if "binwalk3" in body["equivalent_cli"] else "-I"
+                assert expected_all_flag in body["equivalent_cli"]
 
 
 def test_p1_4b_invalid_params_extra_keys_and_command_injection_rejected(

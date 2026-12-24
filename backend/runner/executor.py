@@ -666,6 +666,10 @@ def probe_tool_version(spec: ToolSpec, workdir_base: Path) -> dict[str, object]:
     if binary is None:
         return {"available": False, "binary_path": None, "version": None}
 
+    version_args = spec.version_args
+    if spec.tool_id == "binwalk" and Path(binary).name != "binwalk3":
+        version_args = ("-h",)
+
     must_confine = spec.require_confinement or not _ALLOW_UNCONFINED
     _ensure_private_dir(workdir_base, exist_ok=True)
     probe_dir = workdir_base / f"probe_{uuid.uuid4().hex}"
@@ -673,7 +677,7 @@ def probe_tool_version(spec: ToolSpec, workdir_base: Path) -> dict[str, object]:
     try:
         try:
             res = execute_argv(
-                [binary, *spec.version_args],
+                [binary, *version_args],
                 cwd=probe_dir,
                 limits=ResourceLimits(cpu_seconds=3, memory_mb=512, fsize_mb=8, wall_timeout_seconds=3, max_output_bytes=8192),
                 confine=True,
@@ -686,7 +690,7 @@ def probe_tool_version(spec: ToolSpec, workdir_base: Path) -> dict[str, object]:
             return {"available": False, "binary_path": binary, "version": None}
         if must_confine and not is_full_confinement_available(probe_confinement(workdir_base)):
             return {"available": False, "binary_path": binary, "version": None}
-        raw = (res.stdout or res.stderr).strip().splitlines()
+        raw = [line.strip() for line in (res.stdout or res.stderr).splitlines() if line.strip()]
         ver = raw[0][:120] if raw else "installed"
         return {"available": True, "binary_path": binary, "version": ver}
     finally:

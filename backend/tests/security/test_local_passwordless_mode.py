@@ -428,7 +428,8 @@ def test_passwordless_origin_host_ip_fetch_metadata_and_content_type_defenses(tm
         ).status_code == 403
 
         # Chromium follows file:// POST -> 303 / with cross-site top-level navigate/document headers:
-        # allow SPA shell GET / ONLY, never /api/*, subresources, or same-site origins.
+        # allow SPA shell GET / ONLY (returns 404 if frontend/dist is not built yet, never 403),
+        # never /api/*, subresources, or same-site origins.
         assert client.get(
             "/",
             headers={
@@ -436,7 +437,7 @@ def test_passwordless_origin_host_ip_fetch_metadata_and_content_type_defenses(tm
                 "Sec-Fetch-Mode": "navigate",
                 "Sec-Fetch-Dest": "document",
             },
-        ).status_code in {200, 503}
+        ).status_code in {200, 404, 503}
         for blocked_get in (
             ("/api/v1/health", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}),
             ("/api/v1/auth/me", {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}),
