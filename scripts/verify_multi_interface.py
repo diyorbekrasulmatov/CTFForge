@@ -20,6 +20,7 @@ Run it with `make verify-browser`. Screenshots go to a new temporary folder unle
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 import tempfile
 import time
@@ -197,6 +198,7 @@ def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_
 
         sample = root / "probe.txt"
         sample.write_bytes(b"Multi-interface artifact telemetry test payload.\n")
+        sample_sha256 = hashlib.sha256(sample.read_bytes()).hexdigest()
         browser.find_element(By.CSS_SELECTOR, "input[type=file]").send_keys(str(sample))
         visible("//*[normalize-space(text())='probe.txt']", By.XPATH)
 
@@ -302,11 +304,9 @@ def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_
 
         # 5e. Real Artifact Analysis survives switching across all 3 interfaces with zero extra analysis fetches
         visible("//button[normalize-space(.)='Analysis']", By.XPATH).click()
-        if browser.find_elements(By.XPATH, "//button[normalize-space(.)='Analyze Artifact']"):
-            visible("//button[normalize-space(.)='Analyze Artifact']", By.XPATH).click()
-        elif browser.find_elements(By.XPATH, "//button[normalize-space(.)='Analyze File']"):
-            visible("//button[normalize-space(.)='Analyze File']", By.XPATH).click()
-        wait.until(ec.visibility_of_element_located((By.XPATH, "//*[contains(text(),'Notable') or contains(text(),'Suggested') or contains(text(),'ASCII text') or contains(text(),'SHA-256')]")))
+        visible("//button[normalize-space(.)='Re-analyze']", By.XPATH)
+        visible(f"//*[normalize-space(text())='{sample_sha256}']", By.XPATH)
+        visible("//*[normalize-space(text())='text/plain']", By.XPATH)
         browser.execute_script("""
             const origFetch = window.fetch;
             window.__analysisFetchCount = 0;
@@ -321,6 +321,7 @@ def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_
         for next_ui in ("paradox", "ghost", "obsidian"):
             switch_via_menu(browser, wait, ec, By, next_ui)
             assert visible("//button[@aria-pressed='true' and normalize-space(.)='Analysis']", By.XPATH)
+            assert visible(f"//*[normalize-space(text())='{sample_sha256}']", By.XPATH)
         assert browser.execute_script("return window.__analysisFetchCount;") == 0
         print("5e. Real artifact analysis tab & results preserved across all 3 interfaces (0 extra fetches) OK")
 
