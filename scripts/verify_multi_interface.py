@@ -13,32 +13,19 @@ Verifies:
    - Real artifact analysis tab & results preserved across all 3 interfaces (0 extra fetches)
    - Non-admin RBAC hides Scopes/Users/Audit in every interface
 6. Responsive overflow-free checks at 1366x768, 1440x900, 1920x1080, 492x844, 390x844 + after screenshots.
+
+Run it with `make verify-browser`. Screenshots go to a new temporary folder unless --screenshots is given.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
-import secrets
-import socket
 import tempfile
-import threading
 import time
 
-import httpx
-import uvicorn
-from cryptography.fernet import Fernet
+from browser_support import chromium, isolated_instance
 
-from app import main
-from app.config import JobBackendType, RunMode, Settings
-from app.core.crypto import hash_password
-from app.db.base import Base
-from app.db.models import User
-
-ROOT = Path(__file__).resolve().parents[1]
-NODE = ROOT / "frontend" / "node_modules"
-HOST = "127.0.0.1"
 ENHANCED_IDS = ("obsidian", "paradox", "ghost")
 
 
@@ -54,38 +41,12 @@ def switch_via_menu(browser, wait, ec, By, target_id: str) -> None:
 
 
 def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_dir: Path) -> None:
-    from selenium import webdriver
-    from selenium.webdriver.chrome.service import Service
     from selenium.webdriver.common.by import By
     from selenium.webdriver.common.keys import Keys
     from selenium.webdriver.support import expected_conditions as ec
     from selenium.webdriver.support.ui import WebDriverWait
 
     screenshots_dir.mkdir(parents=True, exist_ok=True)
-    os.environ.update(
-        HOME=str(root),
-        XDG_CONFIG_HOME=str(root / "config"),
-        XDG_CACHE_HOME=str(root / "cache"),
-        NO_PROXY="localhost,127.0.0.1",
-        no_proxy="localhost,127.0.0.1",
-    )
-    options = webdriver.ChromeOptions()
-    options.binary_location = "/usr/bin/chromium"
-    for arg in (
-        "--headless=new",
-        "--disable-dev-shm-usage",
-        "--disable-background-networking",
-        "--disable-sync",
-        "--disable-component-update",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--no-proxy-server",
-        "--window-size=1440,900",
-        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
-        f"--user-data-dir={root}/profile",
-    ):
-        options.add_argument(arg)
-
     def assert_clean(browser, label: str) -> None:
         severe = [
             entry
@@ -98,7 +59,7 @@ def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_
         )
         assert not overflow, f"Horizontal overflow detected at {label}"
 
-    with webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=options) as browser:
+    with chromium(root, window="1440,900") as browser:
         wait = WebDriverWait(browser, 20)
 
         def visible(selector, by=By.CSS_SELECTOR):
@@ -399,61 +360,18 @@ def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_
 
 
 def run(dist: Path, screenshots_dir: Path) -> None:
-    if not (dist / "index.html").is_file():
-        raise FileNotFoundError(f"Missing {dist / 'index.html'}")
-    with tempfile.TemporaryDirectory(dir=NODE, prefix=".ctfforge-multi-") as tmp, socket.socket() as sock:
-        root = Path(tmp)
-        (root / "frontend").mkdir()
-        (root / "frontend/dist").symlink_to(dist, target_is_directory=True)
-        main.PROJECT_ROOT = root
-        sock.bind((HOST, 0))
-        port = sock.getsockname()[1]
-        url = f"http://{HOST}:{port}"
-        settings = Settings(
-            _env_file=None,
-            run_mode=RunMode.TEST,
-            job_backend=JobBackendType.INLINE,
-            secret_key=secrets.token_urlsafe(48),
-            encryption_keys=[Fernet.generate_key().decode()],
-            auth_enabled=True,
-            cookie_secure=False,
-            storage_dir=root / "blobs",
-            workdir_dir=root / "work",
-            database_url=f"sqlite:///{root / 'test.db'}",
-            allowed_origins=[url],
-            api_host=HOST,
-            api_port=port,
+    with isolated_instance(dist, {"admin_multi": "admin", "member_multi": "member"}) as instance:
+        passwords = instance.passwords
+        run_checks(
+            instance.url, instance.root, passwords["admin_multi"], passwords["member_multi"], screenshots_dir,
         )
-        app = main.create_app(settings)
-        Base.metadata.create_all(app.state.engine)
-        admin_pw = secrets.token_urlsafe(24)
-        member_pw = secrets.token_urlsafe(24)
-        with app.state.session_factory() as db:
-            db.add(User(username="admin_multi", role="admin", password_hash=hash_password(admin_pw), is_active=True))
-            db.add(User(username="member_multi", role="member", password_hash=hash_password(member_pw), is_active=True))
-            db.commit()
-
-        server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, host=HOST, port=port))
-        worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-        worker.start()
-        try:
-            for _ in range(100):
-                if server.started:
-                    break
-                time.sleep(0.05)
-            assert server.started
-            with httpx.Client(base_url=url, trust_env=False) as client:
-                assert client.get("/api/v1/health").json()["status"] == "ok"
-            run_checks(url, root, admin_pw, member_pw, screenshots_dir)
-        finally:
-            server.should_exit = True
-            worker.join(8)
-            assert not worker.is_alive()
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("dist", type=Path)
-    p.add_argument("--screenshots", type=Path, default=ROOT / "docs/screenshots")
+    p.add_argument("--screenshots", type=Path, help="default: a new temporary folder, never docs/screenshots")
     args = p.parse_args()
-    run(args.dist.resolve(strict=True), args.screenshots.resolve())
+    shots = args.screenshots or Path(tempfile.mkdtemp(prefix="ctfforge-screenshots-"))
+    run(args.dist.resolve(strict=True), shots.resolve())
+    print(f"Screenshots: {shots}")

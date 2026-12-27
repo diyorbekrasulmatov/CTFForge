@@ -2,7 +2,7 @@
 
 1. Set up with `make setup`.
 2. Make a focused change and add a test for it.
-3. Run `make test` and `make lint`.
+3. Run `make test` and `make lint`. If you changed the interface, also run `make verify-browser` ([prerequisites](docs/TESTING.md#browser-checks)).
 4. Open a pull request that explains what changed and why.
 
 ## Rules

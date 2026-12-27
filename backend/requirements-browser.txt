@@ -1,0 +1,3 @@
+# Only for `make verify-browser`. CTFForge itself never needs a browser driver.
+-r requirements-dev.txt
+selenium==4.55.0

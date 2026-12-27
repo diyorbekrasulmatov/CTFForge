@@ -38,5 +38,46 @@ make build
    - `test_sandbox_policy.py`: fail-closed execution when confinement is unavailable and x32 ABI seccomp-BPF rejection.
 4. **Frontend Unit Tests (`frontend/run-tests.mjs`):**
    - `npm --prefix frontend test` compiles and runs all `frontend/src/**/*.test.ts` suites in isolation via TypeScript + Node.js.
-5. **Optional Browser E2E (`scripts/verify_browser.py`, `scripts/verify_multi_interface.py`):**
-   - Requires local Chromium + Playwright Python package. Run against an isolated `frontend/dist` build and temporary data directory.
+5. **Browser checks (`make verify-browser`):** see below.
+
+## Browser Checks
+
+The scripts use Selenium with headless Chromium and ChromeDriver. Install the prerequisites once:
+
+```bash
+sudo apt install chromium chromium-driver
+make browser-deps
+```
+
+Then run all three checks:
+
+```bash
+make verify-browser
+```
+
+| Name | Script | What it covers |
+|---|---|---|
+| `workflow` | `verify_workflow.py` | Sign in, create a challenge, upload a file, read its analysis, run a tool, confirm a flag, link a finding, check the graph and download the redacted report |
+| `smoke` | `verify_browser.py` | Labs, assistant consent, knowledge base, scopes and passwordless mode |
+| `interfaces` | `verify_multi_interface.py` | OBSIDIAN, PARADOX and GHOST switching with preserved drafts, at five screen sizes |
+
+- Run one check with, for example, `./scripts/verify_browsers.sh workflow`.
+- Each run builds the interface into a temporary folder and uses a new database, new secrets and made-up accounts. It never touches `frontend/dist` or `data/`.
+- Screenshots go to a new temporary folder, printed at the end. Choose a folder with `--screenshots DIR`.
+- Set `CTFFORGE_CHROME` and `CTFFORGE_CHROMEDRIVER` if they are not in `/usr/bin`. Their major versions must match.
+- The `workflow` and `interfaces` checks run a real sandboxed job, so they need a working sandbox. Check it with `./ctfforge --check`.
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. A push to another branch without a pull request does not start it. The backend, frontend and browser jobs run separately.
+
+## Dependency Audit Exception
+
+CI runs `pip-audit` with one exception.
+
+| | |
+|---|---|
+| Advisory | `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9`: Pillow `ImageMath` integer division can crash the process |
+| Why it remains | It affects every release up to 13.0.0, the newest on PyPI when last checked on 2026-12-27. No fixed release exists |
+| Exposure | The crash needs an `ImageMath` divide or modulo. CTFForge never uses `ImageMath`, and `test_dependency_exceptions.py` fails if that changes |
+| Remove it when | A fixed Pillow release is on PyPI. Update `backend/requirements.txt`, then delete the `--ignore-vuln` option and this section |

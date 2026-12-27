@@ -1,4 +1,4 @@
-.PHONY: admin setup secrets db-init run dev test lint build clean
+.PHONY: admin setup secrets db-init run dev test lint build browser-deps verify-browser clean
 
 VENV_PY := backend/.venv/bin/python
 ALEMBIC := $(VENV_PY) -m alembic -c backend/alembic.ini
@@ -46,6 +46,12 @@ lint:
 
 build:
 	npm --prefix frontend run build
+
+browser-deps:
+	$(VENV_PY) -m pip install -r backend/requirements-browser.txt
+
+verify-browser:
+	./scripts/verify_browsers.sh
 
 clean:
 	find backend -name "__pycache__" -type d -exec rm -rf {} +

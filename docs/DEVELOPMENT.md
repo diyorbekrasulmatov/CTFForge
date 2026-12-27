@@ -4,6 +4,7 @@
 - Python 3.12+ (`3.14.6` verified on Kali)
 - Node.js 22+ & npm (`24.18.0` / `11.16.0` verified on Kali)
 - Offline CLI tools: `file`, `strings`, `exiftool`, `binwalk3` (or `binwalk`)
+- For browser checks only: Chromium, ChromeDriver and `make browser-deps` (see [TESTING.md](TESTING.md#browser-checks))
 
 ## Project-Local Environment Setup
 Never install Python or Node packages globally or pass `--break-system-packages`.

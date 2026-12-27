@@ -1,6 +1,6 @@
 """Optional local Selenium smoke for an isolated Vite build and a fresh test application.
 
-Run with PYTHONPATH=backend and the project Python. No browser download or remote driver.
+Run it with `make verify-browser`, which creates the isolated build. No browser download or remote driver.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from app.config import JobBackendType, RunMode, Settings
 from app.core.crypto import hash_password
 from app.db.base import Base
 from app.db.models import Challenge, Finding, Job, User
+from browser_support import find_browser
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = ROOT / "frontend" / "node_modules"
@@ -45,7 +46,7 @@ def browser_checks(url: str, root: Path, password: str, app) -> None:
                       XDG_CACHE_HOME=str(root / "cache"), NO_PROXY="localhost,127.0.0.1",
                       no_proxy="localhost,127.0.0.1")
     options = webdriver.ChromeOptions()
-    options.binary_location = "/usr/bin/chromium"
+    options.binary_location, driver = find_browser()
     downloads = root / "downloads"
     downloads.mkdir()
     for arg in (
@@ -60,7 +61,7 @@ def browser_checks(url: str, root: Path, password: str, app) -> None:
         "download.default_directory": str(downloads), "download.prompt_for_download": False,
         "credentials_enable_service": False, "profile.password_manager_enabled": False,
     })
-    with webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=options) as browser:
+    with webdriver.Chrome(service=Service(driver), options=options) as browser:
         wait = WebDriverWait(browser, 20)
 
         def visible(selector, by=By.CSS_SELECTOR):
@@ -479,7 +480,7 @@ def passwordless_browser_checks(url: str, root: Path, handoff_uri: str, handoff_
                       XDG_CACHE_HOME=str(root / "cache"), NO_PROXY="localhost,127.0.0.1",
                       no_proxy="localhost,127.0.0.1")
     options = webdriver.ChromeOptions()
-    options.binary_location = "/usr/bin/chromium"
+    options.binary_location, driver = find_browser()
     for arg in (
         "--headless=new", "--disable-dev-shm-usage", "--disable-background-networking",
         "--disable-sync", "--disable-component-update", "--no-first-run",
@@ -488,7 +489,7 @@ def passwordless_browser_checks(url: str, root: Path, handoff_uri: str, handoff_
         f"--user-data-dir={root}/profile-local",
     ):
         options.add_argument(arg)
-    with webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=options) as browser:
+    with webdriver.Chrome(service=Service(driver), options=options) as browser:
         wait = WebDriverWait(browser, 20)
 
         def visible(selector, by=By.CSS_SELECTOR):
@@ -591,7 +592,10 @@ def run(dist: Path) -> None:
     if (dist.name != "dist" or dist.parent.parent != NODE or
             not dist.parent.name.startswith(".ctfforge-verify-") or
             not (dist / "index.html").is_file() or any(p.is_symlink() for p in dist.rglob("*"))):
-        raise ValueError("Provide an isolated frontend verification build")
+        raise SystemExit(
+            f"{dist} is not an isolated verification build. Run: make verify-browser\n"
+            f"(it builds {NODE.relative_to(ROOT)}/.ctfforge-verify-*/dist and removes it afterwards)"
+        )
     with tempfile.TemporaryDirectory(dir=NODE, prefix=".ctfforge-smoke-") as tmp, socket.socket() as sock:
         root = Path(tmp)
         (root / "frontend").mkdir()
