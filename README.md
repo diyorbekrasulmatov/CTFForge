@@ -31,7 +31,7 @@ CTFForge solves these problems in a single offline-first workspace with explicit
 - **OS-Level Sandboxing & Process Isolation:** Single subprocess boundary (`backend/runner/executor.py`) enforced by AST checks, typed Pydantic allowlists (`extra="forbid"`), `bubblewrap` filesystem/namespace isolation, classic `seccomp-BPF` syscall filtering (including x32 ABI blocking on `x86_64`), resource limits, and timeouts.
 - **Full-Stack Web Architecture:** FastAPI REST API + SSE live streaming backend, SQLAlchemy 2.x with Alembic migrations, SQLite (WAL + FTS5 full-text search), and a strict TypeScript React 19 + Vite 8 + Tailwind CSS 4 frontend featuring three live-switchable workspaces.
 - **Applied Cryptography & Data Handling:** `MultiFernet` encryption at rest for flags and secrets, deterministic file triage (hashing, magic-type mismatch, Shannon entropy, IOC extraction), safe archive inspection, and automated redaction pipelines.
-- **Testing & CI/CD Discipline:** Static AST security checks, backend pytest unit/integration/security suites, zero-dependency frontend unit test runner, Playwright browser E2E checks, and GitHub Actions CI with `pip-audit` and `npm audit`.
+- **Testing & CI/CD Discipline:** Static AST security checks, backend pytest unit/integration/security suites, zero-dependency frontend unit test runner, Selenium browser checks including one upload-to-report workflow, and GitHub Actions CI with `pip-audit` and `npm audit`.
 
 ---
 
@@ -54,7 +54,7 @@ CTFForge solves these problems in a single offline-first workspace with explicit
 
 ## Screenshots
 
-All screenshots use benign synthetic challenge data and redacted placeholder flags (`CTF{***REDACTED***}`). The **OBSIDIAN** dashboard overview is shown at the top of this page; the remaining six views are below.
+These screenshots were taken with v0.1.0. In v0.2.0 only the tool-status wording differs. All of them use benign synthetic challenge data and redacted placeholder flags (`CTF{***REDACTED***}`). The **OBSIDIAN** dashboard overview is shown at the top of this page; the remaining six views are below.
 
 ### OBSIDIAN (Default Engineering Workspace)
 
@@ -102,7 +102,7 @@ flowchart TB
 - **Frontend:** React 19, TypeScript (strict), Vite 8, Tailwind CSS 4, `framer-motion`, `lucide-react`.
 - **Database:** SQLite 3.46+ with WAL and FTS5 (portable schema definitions compatible with PostgreSQL migrations).
 - **Sandboxing:** Linux `bubblewrap` (`bwrap`) + classic `seccomp-BPF` (blocking dangerous syscalls and x32 ABI calls on `x86_64`).
-- **CI:** GitHub Actions (backend AST security check, pytest, `pip-audit`, frontend typecheck, unit tests, Vite build, `npm audit`).
+- **CI:** GitHub Actions (backend AST security check, pytest, `pip-audit`, frontend typecheck, unit tests, Vite build, `npm audit`, browser checks).
 
 ---
 
@@ -121,15 +121,17 @@ flowchart TB
 ```bash
 git clone https://github.com/diyorbekrasulmatov/CTFForge.git ctfforge
 cd ctfforge
-make setup   # creates backend/.venv, installs Python & npm deps, generates .env (0600), migrates DB
-make admin   # creates the local administrator account
+make setup   # checks prerequisites, creates backend/.venv, installs Python & npm deps, generates .env (0600), creates the DB
+make admin   # creates the local administrator account "admin" and asks for a password (8+ characters)
 ```
 
-To verify host readiness (sandbox availability, tool binaries, FTS5, file permissions) without changing anything:
+Then check your computer. This changes nothing:
 
 ```bash
 ./ctfforge --check
 ```
+
+It shows whether the sandbox works and which of the 11 tools can start, and ends with a plain result. Missing tools are optional: each one only disables itself. If the sandbox is unavailable, CTFForge still starts but blocks every tool. See [Sandbox unavailable](docs/ENVIRONMENT.md#sandbox-unavailable).
 
 ---
 
@@ -141,14 +143,18 @@ Start in authenticated mode (recommended):
 ./ctfforge --auth
 ```
 
-Open `http://127.0.0.1:8080` and sign in with the administrator account created by `make admin`.
+Open `http://127.0.0.1:8080` and sign in as `admin` with the password you chose in `make admin`. The first start builds the interface, which takes a few seconds. Press `Ctrl+C` to stop.
+
+New to CTFs? Follow the [10-minute walkthrough](docs/WALKTHROUGH.md) with a made-up file.
 
 Common launcher flags:
 - `./ctfforge` — Starts in loopback-only passwordless local mode using a single-use `0600` browser handoff file (trusted single-user OS-account boundary only; pass `--no-browser` to skip auto-opening).
 - `./ctfforge --auth` — Requires Argon2id username/password login and revokes prior passwordless local sessions.
 - `./ctfforge --dev` — Runs authenticated FastAPI (`:8080`) alongside Vite HMR (`:5174`).
 - `./ctfforge --port 8081` — Uses a custom loopback port (`1024..65535`; reserved ports `3000`, `5173`, `8000`, `9001` are blocked).
-- `./ctfforge --data-dir /path/to/dir` — Stores SQLite DB and blobs in an alternate directory.
+- `./ctfforge --data-dir /path/to/dir` — Stores SQLite DB and blobs in an alternate directory. Prepare it first with `make db-init DATA_DIR=/path/to/dir` and `make admin DATA_DIR=/path/to/dir`.
+
+Upgrading from v0.1.0? See [the upgrade steps](docs/BACKUP_RESTORE.md#6-upgrading-from-v010-to-v020).
 
 ### Typical Workflow
 1. Create a challenge under **Challenges** and optionally configure a custom flag regex.
@@ -177,7 +183,7 @@ For the full threat model and vulnerability reporting instructions, see [docs/SE
 
 - **Single-process runtime only:** Only single-worker FastAPI (`--workers 1`) with SQLite WAL and `InlineJobBackend` is verified. Custom flag regex synchronization and the live SSE `JobEventBus` are process-local.
 - **Unverified deployment scaffolds:** Docker Compose (`compose.yaml`, `compose.prod.yaml`), PostgreSQL, Redis/RQ workers, and Caddy TLS configurations are statically prepared and not live-tested.
-- **In-process file analyzer:** Automated Python triage (including Pillow image parsing) runs inside the API process rather than inside a separate `bwrap` sandbox.
+- **In-process file parsing:** Automated triage and the Python lab engines (including Pillow image parsing) run inside the API process, not in the `bwrap` sandbox. A crafted file that triggers a bug in one of those libraries would affect CTFForge itself. Use a disposable virtual machine for files you believe are hostile. Details are in [docs/SECURITY.md](docs/SECURITY.md#21-in-process-python-parsing).
 - **Container sandbox restrictions:** Default Docker seccomp/AppArmor profiles commonly block unprivileged user namespaces required by `bubblewrap`, which causes confined tools to report as unavailable inside containers.
 - **Local passwordless trust boundary:** Running `./ctfforge` without `--auth` protects against remote hosts, DNS rebinding, cross-origin browsers, proxy-header spoofing, and other OS users, but any process running as the same OS user can read `.env` and `data/ctfforge.db` directly.
 - **Plaintext writeup storage:** Saved writeup narrative fields are stored unredacted in the database for editing (owner/admin-only, `Cache-Control: no-store`). Keep confirmed secrets in the encrypted Flags vault; exports redact by default.
@@ -192,14 +198,17 @@ For the full threat model and vulnerability reporting instructions, see [docs/SE
 make lint     # Python AST security check + TypeScript typecheck
 make test     # Backend pytest suite + frontend unit tests (37 suites)
 make build    # TypeScript check + Vite production bundle
+make verify-browser   # optional: browser checks, needs Chromium and `make browser-deps`
 ```
 
-In GitHub Actions (`.github/workflows/ci.yml`), the full backend pytest suite, AST security check, frontend typecheck, unit tests, production build, `pip-audit`, and `npm audit` run on every push and pull request. `pip-audit` currently ignores `CVE-2026-137940` (Pillow `< 13.1.0` `ImageMath` overflow DoS — `13.1.0` is not yet released on PyPI, and CTFForge does not import or call `ImageMath`). See [docs/TESTING.md](docs/TESTING.md) for details.
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend suite, AST security check, frontend typecheck, unit tests, production build, browser checks, `pip-audit` and `npm audit` on every pull request and on pushes to `main`. `pip-audit` has one documented exception: `CVE-2026-137940` in Pillow's `ImageMath`, which CTFForge never uses and for which no fixed release exists yet. See [docs/TESTING.md](docs/TESTING.md#dependency-audit-exception) for the evidence and removal condition.
 
 ---
 
 ## Documentation
 
+- [Changelog](CHANGELOG.md)
+- [10-Minute Walkthrough](docs/WALKTHROUGH.md)
 - [User Guide](docs/USER_GUIDE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Database Schema](docs/DATABASE.md)
@@ -217,6 +226,8 @@ In GitHub Actions (`.github/workflows/ci.yml`), the full backend pytest suite, A
 ## Development & Attribution
 
 CTFForge was designed, directed, security-reviewed, and verified as a personal cybersecurity engineering project, built with AI-assisted development tooling for scaffolding, iterative implementation, documentation, and test generation. All architectural decisions, threat-model constraints, security boundaries, and release checks were reviewed before publication.
+
+Most of the v0.2.0 code, tests and documentation were written by an AI coding agent working from the author's release brief.
 
 ---
 

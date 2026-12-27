@@ -609,7 +609,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="CTFForge API",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
         docs_url=None if settings.is_prod else "/docs",
         redoc_url=None if settings.is_prod else "/redoc",

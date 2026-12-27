@@ -1,6 +1,6 @@
 [project]
 name = "ctfforge-backend"
-version = "0.1.0"
+version = "0.2.0"
 description = "CTFForge personal CTF intelligence and automation platform backend"
 requires-python = ">=3.12"
 dependencies = [

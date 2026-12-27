@@ -4,6 +4,8 @@ CTFForge is a personal, security-hardened CTF intelligence and offline automatio
 
 ---
 
+New here? Start with the [10-minute walkthrough](WALKTHROUGH.md).
+
 ## 1. Starting CTFForge (`./ctfforge`)
 
 Run from the repository root:
@@ -23,9 +25,9 @@ Run from the repository root:
   Revokes prior passwordless local sessions and requires Argon2id username/password authentication.
 - **Other Options:**
   - `./ctfforge --port 8081` — Run on a non-reserved port (`1024..65535`; blocks `3000`, `5173`, `8000`, `9001` and leading zeros).
-  - `./ctfforge --data-dir /path/to/dir` — Use a separate data/SQLite/blobs directory.
+  - `./ctfforge --data-dir /path/to/dir` — Use a separate data/SQLite/blobs directory. Prepare a new one with `make db-init DATA_DIR=/path/to/dir` and `make admin DATA_DIR=/path/to/dir`.
   - `./ctfforge --dev` — Authenticated API (`:8080`) + Vite HMR (`:5174`).
-  - `./ctfforge --check` — Read-only preflight readiness check (`bwrap+seccomp`, 11 tools, FTS5, permissions).
+  - `./ctfforge --check` — Read-only readiness check (sandbox, 11 tools, FTS5, permissions). Exit code `0` is ready, `1` means fix something first, `2` means CTFForge starts but its tools are blocked. Add `--json` for the full report.
 
 ## Interfaces (`OBSIDIAN`, `PARADOX`, `GHOST PROTOCOL`)
 
@@ -42,7 +44,7 @@ All three interfaces share a single live view host, so switching preserves open 
 
 ## 2. Core Operations: Dashboard, Challenges, Jobs & Reports
 
-- **Dashboard (`Mission Control Overview`):** Live counts of active/solved challenges, background jobs, confirmed vs. candidate flags, tool registry health (`11/11`), and recent activity.
+- **Dashboard (`Mission Control Overview`):** Live counts of active/solved challenges, background jobs, confirmed vs. candidate flags, how many tools are installed and whether the sandbox works, and recent activity.
 - **Challenges & Workspace:**
   - Click **Challenges → New Challenge** to configure title, category, difficulty, points, optional custom `flag_format_regex`, tags, description, and inert remote connection notes.
   - **Challenge Files (left pane):** Click **Upload** (streamed up to 50 MB/file, 200 MB/challenge into content-addressed `data/blobs/`). Automatic triage runs immediately. Filter by name/MIME/SHA or uploaded vs. carved child files.
@@ -115,3 +117,5 @@ All 11 CLI tools run via `backend/runner/executor.py` (`shell=False`, scrubbed e
 2. **Confinement Prerequisites:** All 11 offline tools require Linux `bwrap` AND `seccomp-BPF` unprivileged user namespaces (`bwrap+seccomp`) for confinement; the 6 confined tools (`readelf`, `objdump`, `pdfid`, `sevenz`, `steghide_info`, `upx_info`) intentionally fail closed (`503` / version unavailable) if either `bwrap` or `seccomp-BPF` is missing or blocked.
 3. **Excluded / Deferred Scope:** Live target scanning/exploitation, dynamic Pwn execution, autonomous multi-agent AI loops, MCP servers, primary-origin CyberChef hosting, and Phase 12 remain excluded.
 4. **Tool Exit Semantics:** `steghide_info` and `upx_info` return non-zero (`failed` job status) on normal non-stego WAVs or unpacked ELFs by upstream tool convention (`exit=1` / `exit=2`); check Output Dock stderr for details.
+5. **Reports and Links:** Exported reports list files and findings separately and do not show which file a finding is linked to. The Investigation Graph shows it.
+6. **No Password Reset:** There is no command or page to reset a forgotten password. Keep it in a password manager. If you first start CTFForge in passwordless mode without running `make admin`, the `admin` account it creates has a random password, so `--auth` cannot be used with it.

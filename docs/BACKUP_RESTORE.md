@@ -83,3 +83,25 @@ CTFFORGE_PG_BACKUP_URL="$CTFFORGE_DATABASE_URL" ./scripts/backup.sh \
    PYTHONPATH=backend backend/.venv/bin/python3 -B -m alembic -c backend/alembic.ini downgrade <previous_revision>
    ```
 4. Never run destructive migrations on `data/ctfforge.db` without first creating and verifying a backup.
+
+---
+
+## 6. Upgrading from v0.1.0 to v0.2.0
+
+v0.2.0 has no database migration, so the same data works with both versions.
+
+1. Stop CTFForge.
+2. Create a backup as described in section 1. Keep a separate copy of `.env`, because backups do not contain your encryption keys.
+3. Update the code and its packages. `make setup` keeps your existing `.env` and data:
+   ```bash
+   git fetch --tags
+   git checkout v0.2.0
+   make setup
+   ```
+4. Check and start:
+   ```bash
+   ./ctfforge --check
+   ./ctfforge --auth
+   ```
+
+To go back, stop CTFForge, run `git checkout v0.1.0` and `make setup`, then start it again. Your data stays in place. Restore the backup only if something is damaged.
