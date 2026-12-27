@@ -39,6 +39,7 @@ from engines.flags import (
     with_legacy_masks,
 )
 from engines.forensics.redaction import redact_forensics_text
+from runner.executor import can_launch_tool, is_full_confinement_available, probe_confinement
 from runner.validators import offline_tools
 
 router = APIRouter(tags=["findings-reports"])
@@ -1107,7 +1108,12 @@ def dashboard_summary(
         for f in recent_finding_rows
     ]
     specs = offline_tools()
-    available_tools = sum(1 for spec in specs if spec.resolve_binary() is not None)
+    installed_tools = [spec for spec in specs if spec.resolve_binary() is not None]
+    # Uses the cached sandbox probe. Per-tool version checks stay on GET /tools because they launch processes.
+    sandbox_active = is_full_confinement_available(probe_confinement())
+    runnable_tools = sum(
+        1 for spec in installed_tools if can_launch_tool(spec, confinement_ok=sandbox_active)
+    )
 
     return {
         "counts": {
@@ -1119,9 +1125,11 @@ def dashboard_summary(
             "total_findings": total_findings,
             "flag_candidates": flag_candidates,
             "confirmed_flags": confirmed_flags,
-            "tools_available": available_tools,
+            "tools_available": len(installed_tools),
+            "tools_runnable": runnable_tools,
             "tools_total": len(specs),
         },
+        "sandbox_active": sandbox_active,
         "recent_challenges": recent_challenges,
         "recent_jobs": recent_jobs,
         "recent_findings": recent_findings,

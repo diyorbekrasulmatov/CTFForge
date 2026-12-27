@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from engines.scripts.validator import (
     MAX_SCRIPT_INPUT_BYTES,
@@ -51,6 +51,8 @@ _CONFINEMENT_LOCK = threading.Lock()
 _CONFINEMENT_CACHE: dict[str, object] | None = None
 _CONFINEMENT_CACHE_AT: float = 0.0
 _CONFINEMENT_NEGATIVE_TTL_SECONDS = 5.0
+
+ToolState = Literal["ready", "sandbox_unavailable", "probe_failed", "not_installed"]
 
 
 def clear_confinement_cache() -> None:
@@ -658,6 +660,34 @@ def run_tool_job(
         )
     finally:
         shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def can_launch_tool(spec: ToolSpec, *, confinement_ok: bool) -> bool:
+    """Return True when policy allows launching this tool with the current sandbox status."""
+    return confinement_ok or (_ALLOW_UNCONFINED and not spec.require_confinement)
+
+
+def describe_tool_state(
+    spec: ToolSpec,
+    probe: dict[str, object],
+    *,
+    confinement: dict[str, object],
+) -> tuple[ToolState, str | None]:
+    """Explain a ``probe_tool_version`` result as one state plus an actionable detail.
+
+    ``ready`` means the version command ran under the enforced policy. It does not mean a job on a real
+    artifact has succeeded; job history is the only evidence for that.
+    """
+    if probe["binary_path"] is None:
+        locations = ", ".join(spec.binary_candidates)
+        hint = f" Install the {spec.package_hint} package." if spec.package_hint else ""
+        return "not_installed", f"Not found at {locations}.{hint}"
+    if not can_launch_tool(spec, confinement_ok=is_full_confinement_available(confinement)):
+        reason = confinement.get("reason") or "bwrap+seccomp probe failed"
+        return "sandbox_unavailable", f"Installed, but blocked because the sandbox is unavailable: {reason}."
+    if not probe["available"]:
+        return "probe_failed", "Installed, but its version check did not run successfully."
+    return "ready", None
 
 
 def probe_tool_version(spec: ToolSpec, workdir_base: Path) -> dict[str, object]:

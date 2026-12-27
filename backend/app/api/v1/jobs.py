@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -39,7 +40,12 @@ from engines.flags import (
     redact_flags_in_structure,
     redact_flags_in_text,
 )
-from runner.executor import is_full_confinement_available, probe_confinement, probe_tool_version
+from runner.executor import (
+    describe_tool_state,
+    is_full_confinement_available,
+    probe_confinement,
+    probe_tool_version,
+)
 from runner.validators import get_offline_tool, offline_tools, validate_and_build_command
 
 router = APIRouter(tags=["jobs"])
@@ -118,18 +124,34 @@ def _serialize_job(db: Session, job: Job) -> JobResponse:
     return _serialize_jobs(db, [job])[0]
 
 
+def _last_succeeded_at_by_tool(db: Session, user: User) -> dict[str, datetime]:
+    """Return the latest successful job time per tool, limited to jobs this user may see."""
+    stmt = (
+        select(Job.tool_id, func.max(Job.finished_at))
+        .where(Job.status == "succeeded", Job.finished_at.is_not(None))
+        .group_by(Job.tool_id)
+    )
+    if user.role != "admin":
+        stmt = stmt.where(
+            Job.challenge_id.in_(select(Challenge.id).where(Challenge.created_by == user.id))
+        )
+    return {tool_id: finished_at for tool_id, finished_at in db.execute(stmt)}
+
+
 @router.get("/tools")
 def list_tools(
-    _: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
+    db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Return allowlisted tool registry, availability, version, and parameter schema."""
+    """Return the allowlisted tool registry with verified state, version, and parameter schema."""
+    last_succeeded = _last_succeeded_at_by_tool(db, user)
     confinement = probe_confinement(settings.workdir_dir)
     confinement_ok = is_full_confinement_available(confinement)
     items: list[ToolStatusResponse] = []
     for spec in offline_tools():
         probe = probe_tool_version(spec, settings.workdir_dir)
-        available = bool(probe["available"]) and (confinement_ok or not spec.require_confinement)
+        state, state_detail = describe_tool_state(spec, probe, confinement=confinement)
         items.append(
             ToolStatusResponse(
                 tool_id=spec.tool_id,
@@ -137,7 +159,10 @@ def list_tools(
                 description=spec.description,
                 worker_profile=spec.worker_profile,
                 requires_file=spec.requires_file,
-                available=available,
+                available=state == "ready",
+                state=state,
+                state_detail=state_detail,
+                last_succeeded_at=last_succeeded.get(spec.tool_id),
                 require_confinement=spec.require_confinement,
                 confinement_active=confinement_ok,
                 binary_path=probe["binary_path"],  # type: ignore[arg-type]

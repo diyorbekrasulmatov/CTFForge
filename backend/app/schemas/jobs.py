@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +16,9 @@ class ToolStatusResponse(BaseModel):
     worker_profile: str
     requires_file: bool
     available: bool
+    state: Literal["ready", "sandbox_unavailable", "probe_failed", "not_installed"]
+    state_detail: str | None = None
+    last_succeeded_at: datetime | None = None
     require_confinement: bool = False
     confinement_active: bool = False
     binary_path: str | None = None

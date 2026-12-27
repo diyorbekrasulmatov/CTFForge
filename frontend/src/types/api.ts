@@ -195,6 +195,8 @@ export interface TimelineEvent {
   created_at: string;
 }
 
+export type ToolStateId = "ready" | "sandbox_unavailable" | "probe_failed" | "not_installed";
+
 export interface ToolStatus {
   tool_id: string;
   display_name: string;
@@ -202,6 +204,9 @@ export interface ToolStatus {
   worker_profile: string;
   requires_file: boolean;
   available: boolean;
+  state?: ToolStateId;
+  state_detail?: string | null;
+  last_succeeded_at?: string | null;
   require_confinement?: boolean;
   confinement_active?: boolean;
   binary_path: string | null;
@@ -332,8 +337,10 @@ export interface DashboardSummary {
     flag_candidates: number;
     confirmed_flags: number;
     tools_available: number;
+    tools_runnable?: number;
     tools_total: number;
   };
+  sandbox_active?: boolean;
   recent_challenges: Array<{ id: string; title: string; category: string; status: string }>;
   recent_jobs: Array<{ id: string; challenge_id: string; tool_id: string; status: string; exit_code: number | null }>;
   recent_findings: Array<{ id: string; challenge_id: string; title: string; severity: string; confidence: string }>;

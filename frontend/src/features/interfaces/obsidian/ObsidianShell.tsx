@@ -34,6 +34,7 @@ import { useAppearance } from "../../appearance/AppearanceContext";
 import { InterfaceQuickSwitcher } from "../../appearance/InterfaceQuickSwitcher";
 import { useInterfaceTelemetry } from "../../appearance/InterfaceTelemetryContext";
 import { useIsDesktop } from "../../appearance/useIsDesktop";
+import { describeToolCounts } from "../../jobs/toolsRegistryState";
 import { LiveContentSlot } from "../../appearance/LiveContentHost";
 import {
   getVisibleNavItems,
@@ -194,8 +195,9 @@ export function ObsidianShell({
     () => jobs.filter((j) => j.status === "running" || j.status === "queued").length,
     [jobs],
   );
-  const toolsOk = summary?.counts.tools_available ?? tools.filter((t) => t.available).length;
-  const toolsTotal = summary?.counts.tools_total ?? tools.length;
+  const toolCounts = summary ? describeToolCounts(summary) : null;
+  const toolsOk = toolCounts?.runnable ?? tools.filter((t) => t.available).length;
+  const toolsTotal = toolCounts?.total ?? tools.length;
 
   const explorerBody = (
     <div
@@ -732,7 +734,7 @@ export function ObsidianShell({
               </span>
               {toolsTotal > 0 ? (
                 <span className="hidden sm:inline">
-                  Tools: {toolsOk}/{toolsTotal} confined
+                  Tools: {toolsOk}/{toolsTotal} can run
                 </span>
               ) : null}
             </div>

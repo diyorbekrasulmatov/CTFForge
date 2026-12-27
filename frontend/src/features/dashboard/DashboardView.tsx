@@ -25,6 +25,7 @@ import { Badge, Button, EmptyState, Skeleton } from "../../components/ui/Primiti
 import { useAppearance } from "../appearance/AppearanceContext";
 import type { NavSection } from "../appearance/shellNavigation";
 import { isPasswordlessLocalMode } from "../auth/localSessionState";
+import { describeToolCounts } from "../jobs/toolsRegistryState";
 import {
   DashboardLoadController,
   deriveDashboardViewState,
@@ -175,6 +176,7 @@ function DashboardStatesBlock({
 function ObsidianDashboard(p: SharedDashProps) {
   const { user, health, dashState, derived, summary, categoryCounts, passwordless, onRefresh, onNavigate, onOpenChallenge } = p;
   const counts = summary?.counts;
+  const toolCounts = summary ? describeToolCounts(summary) : null;
   const solvePct =
     counts && counts.total_challenges > 0
       ? Math.round((100 * counts.solved_challenges) / counts.total_challenges)
@@ -193,7 +195,7 @@ function ObsidianDashboard(p: SharedDashProps) {
           </h1>
           <p className="mt-1 text-xs" style={{ color: "var(--ink-secondary)" }}>
             Signed in as <span className="font-mono font-medium" style={{ color: "var(--ink-primary)" }}>{user.username}</span>
-            {counts ? ` · ${counts.tools_available}/${counts.tools_total} sandboxed tools ready` : ""}
+            {toolCounts ? ` · ${toolCounts.summary}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +325,7 @@ function ObsidianDashboard(p: SharedDashProps) {
             <Skeleton className="mt-3 h-8 w-20" />
           ) : (
             <div className="mt-2.5 font-mono text-2xl font-semibold" style={{ color: "var(--ink-primary)" }}>
-              {counts ? `${counts.tools_available}/${counts.tools_total}` : "—"}
+              {toolCounts ? `${toolCounts.runnable}/${toolCounts.total}` : "—"}
             </div>
           )}
           <p className="mt-2 text-[11px]" style={{ color: "var(--ink-muted)" }}>
@@ -592,6 +594,7 @@ function ObsidianDashboard(p: SharedDashProps) {
 function ParadoxDashboard(p: SharedDashProps) {
   const { user, dashState, derived, summary, passwordless, onRefresh, onNavigate, onOpenChallenge } = p;
   const counts = summary?.counts;
+  const toolCounts = summary ? describeToolCounts(summary) : null;
   const ratio =
     counts && counts.total_challenges > 0
       ? Math.round((100 * counts.solved_challenges) / counts.total_challenges)
@@ -613,7 +616,7 @@ function ParadoxDashboard(p: SharedDashProps) {
     {
       section: "tools" as NavSection,
       title: "Tool Registry",
-      stat: counts ? `${counts.tools_available}/${counts.tools_total} online` : "Confinement",
+      stat: toolCounts ? `${toolCounts.runnable}/${toolCounts.total} can run` : "Confinement",
       icon: Wrench,
     },
     {
@@ -678,7 +681,7 @@ function ParadoxDashboard(p: SharedDashProps) {
           { label: "Solved Ratio", value: counts ? `${ratio}%` : "—", sub: counts ? `${counts.solved_challenges} of ${counts.total_challenges}` : "Pending" },
           { label: "Active Targets", value: counts?.active_challenges ?? "—", sub: counts ? `${counts.total_findings} findings` : "Pending" },
           { label: "Confirmed Flags", value: counts?.confirmed_flags ?? "—", sub: counts ? `${counts.flag_candidates} candidates` : "Pending" },
-          { label: "Confined Tools", value: counts ? `${counts.tools_available}/${counts.tools_total}` : "—", sub: counts ? `${counts.total_jobs} jobs` : "Pending" },
+          { label: "Confined Tools", value: toolCounts ? `${toolCounts.runnable}/${toolCounts.total}` : "—", sub: counts ? `${counts.total_jobs} jobs` : "Pending" },
         ].map((item) => (
           <div
             key={item.label}
@@ -864,6 +867,7 @@ function ParadoxDashboard(p: SharedDashProps) {
 function GhostDashboard(p: SharedDashProps) {
   const { user, health, dashState, derived, summary, passwordless, onRefresh, onNavigate, onOpenChallenge } = p;
   const counts = summary?.counts;
+  const toolCounts = summary ? describeToolCounts(summary) : null;
 
   const telemetryRows = [
     ["SOLVED", counts ? `${counts.solved_challenges} / ${counts.total_challenges}` : "—"],
@@ -871,7 +875,7 @@ function GhostDashboard(p: SharedDashProps) {
     ["FLAGS_CONFIRMED", counts ? String(counts.confirmed_flags) : "—"],
     ["FLAG_CANDIDATES", counts ? String(counts.flag_candidates) : "—"],
     ["BACKGROUND_JOBS", counts ? String(counts.total_jobs) : "—"],
-    ["TOOLS_CONFINED", counts ? `${counts.tools_available} / ${counts.tools_total}` : "—"],
+    ["TOOLS_RUNNABLE", toolCounts ? `${toolCounts.runnable} / ${toolCounts.total}` : "—"],
     ["FINDINGS_LOGGED", counts ? String(counts.total_findings) : "—"],
     ["JOB_BACKEND", health?.job_backend ?? "inline"],
   ] as const;

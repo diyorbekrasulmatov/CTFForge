@@ -69,7 +69,7 @@ import {
   type JobToolFilterValue,
   type JobsHistoryFilterState,
 } from "./jobsHistoryState";
-import { deriveToolsRegistryViewState } from "./toolsRegistryState";
+import { deriveToolsRegistryViewState, describeToolState } from "./toolsRegistryState";
 
 export function ToolsRegistryView() {
   const [tools, setTools] = useState<ToolStatus[]>([]);
@@ -166,7 +166,9 @@ export function ToolsRegistryView() {
         />
       ) : viewState.showToolsGrid ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {tools.map((t) => (
+          {tools.map((t) => {
+            const toolState = describeToolState(t);
+            return (
             <Panel key={t.tool_id} className="p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -179,16 +181,23 @@ export function ToolsRegistryView() {
                   ) : t.require_confinement ? (
                     <Badge tone="warn">confinement required</Badge>
                   ) : null}
-                  <Badge tone={t.available ? "success" : "danger"}>
-                    {t.available ? "AVAILABLE" : "MISSING"}
-                  </Badge>
+                  <span data-testid={`tool-state-${t.tool_id}`}>
+                    <Badge tone={toolState.tone}>{toolState.label}</Badge>
+                  </span>
                 </div>
               </div>
               <p className="mt-1.5 text-xs text-slate-400">{t.description}</p>
+              {toolState.detail ? (
+                <p className="mt-1.5 text-xs text-amber-200">{toolState.detail}</p>
+              ) : null}
               <div className="mt-3 space-y-1 rounded border border-slate-800 bg-[#06090E] p-2.5 font-mono text-[11px] text-slate-300">
                 <div>id: {t.tool_id} &middot; profile: {t.worker_profile}</div>
                 <div>binary: {t.binary_path ?? "not found"}</div>
                 <div>version: {t.version ?? "-"}</div>
+                <div>
+                  last successful job:{" "}
+                  {t.last_succeeded_at ? new Date(t.last_succeeded_at).toLocaleString() : "none yet"}
+                </div>
               </div>
               {(ALLOWLISTED_TOOL_IDS as readonly string[]).includes(t.tool_id) ? (
                 <div className="mt-3 space-y-1.5">
@@ -216,7 +225,8 @@ export function ToolsRegistryView() {
                 </div>
               ) : null}
             </Panel>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </div>

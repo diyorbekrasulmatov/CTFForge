@@ -81,6 +81,8 @@ class ToolSpec:
     requires_file: bool = True
     require_confinement: bool = False
     read_only_workdir: bool = True
+    # Debian/Ubuntu package that provides the binary; shown to users when it is missing.
+    package_hint: str | None = None
 
     def resolve_binary(self) -> str | None:
         for candidate in self.binary_candidates:
@@ -93,6 +95,7 @@ class ToolSpec:
 TOOL_REGISTRY: dict[str, ToolSpec] = {
     "file": ToolSpec(
         tool_id="file",
+        package_hint="file",
         display_name="file (libmagic)",
         description="Identify file type and magic signatures.",
         binary_candidates=("/usr/bin/file", "/bin/file"),
@@ -102,6 +105,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "strings": ToolSpec(
         tool_id="strings",
+        package_hint="binutils",
         display_name="GNU strings",
         description="Extract printable ASCII/UTF-16 strings with offsets.",
         binary_candidates=("/usr/bin/strings",),
@@ -111,6 +115,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "exiftool": ToolSpec(
         tool_id="exiftool",
+        package_hint="libimage-exiftool-perl",
         display_name="ExifTool",
         description="Extract embedded image, document, and media metadata.",
         binary_candidates=("/usr/bin/exiftool",),
@@ -120,6 +125,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "binwalk": ToolSpec(
         tool_id="binwalk",
+        package_hint="binwalk",
         display_name="Binwalk",
         description="Scan binaries for embedded file signatures and offsets (read-only scan).",
         binary_candidates=("/usr/bin/binwalk3", "/usr/bin/binwalk"),
@@ -129,6 +135,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "tshark": ToolSpec(
         tool_id="tshark",
+        package_hint="tshark",
         display_name="TShark (Wireshark CLI)",
         description="Offline packet capture protocol, conversation, and header inspection (no live capture or name resolution).",
         binary_candidates=("/usr/bin/tshark",),
@@ -145,6 +152,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "readelf": ToolSpec(
         tool_id="readelf",
+        package_hint="binutils",
         display_name="GNU readelf",
         description="Static ELF header, section, symbol, dynamic, and relocation inspection (bwrap+seccomp).",
         binary_candidates=("/usr/bin/readelf",),
@@ -162,6 +170,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "objdump": ToolSpec(
         tool_id="objdump",
+        package_hint="binutils",
         display_name="GNU objdump",
         description="Static ELF/PE section headers, symbols, and disassembly inspection (bwrap+seccomp).",
         binary_candidates=("/usr/bin/objdump",),
@@ -179,6 +188,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "pdfid": ToolSpec(
         tool_id="pdfid",
+        package_hint="pdfid",
         display_name="PDFiD",
         description="Inspect PDF object keywords and suspicious triggers without rendering (bwrap+seccomp).",
         binary_candidates=("/usr/bin/pdfid",),
@@ -196,6 +206,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "sevenz": ToolSpec(
         tool_id="sevenz",
+        package_hint="p7zip-full",
         display_name="7-Zip (List-Only)",
         description="Inspect archive contents and compression metadata strictly list-only (bwrap+seccomp).",
         binary_candidates=("/usr/bin/7z",),
@@ -213,6 +224,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "steghide_info": ToolSpec(
         tool_id="steghide_info",
+        package_hint="steghide",
         display_name="Steghide Info",
         description="Inspect cover/stego image and audio headers read-only without extracting (bwrap+seccomp).",
         binary_candidates=("/usr/bin/steghide",),
@@ -230,6 +242,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "upx_info": ToolSpec(
         tool_id="upx_info",
+        package_hint="upx-ucl",
         display_name="UPX (Info/Integrity)",
         description="Inspect UPX packer headers and integrity read-only without unpacking or executing (bwrap+seccomp).",
         binary_candidates=("/usr/bin/upx",),

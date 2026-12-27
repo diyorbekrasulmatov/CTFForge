@@ -58,7 +58,7 @@
 ## Phase 3 Endpoints
 
 ### Tools & Jobs
-- `GET /api/v1/tools` — List allowlisted security tools, binary availability, version, and JSON schema (`file`, `strings`, `exiftool`, `binwalk`, `tshark`).
+- `GET /api/v1/tools` — List the 11 allowlisted tools with version, parameter JSON schema and verified status. `state` is `ready` (its version command ran under the enforced policy), `sandbox_unavailable`, `probe_failed` or `not_installed`; `state_detail` explains how to fix anything that is not ready; `last_succeeded_at` is the latest successful job the caller may see, or `null`.
 - `POST /api/v1/challenges/{challenge_id}/jobs` — Validate `tool_id` + typed `params` (no raw commands) and submit background job.
 - `GET /api/v1/challenges/{challenge_id}/jobs` — List jobs for a challenge.
 - `GET /api/v1/jobs` — Paginated list of recent jobs across authorized challenges (`status`, `tool_id`, `challenge_id`, `limit`, `offset`).
@@ -86,7 +86,7 @@
 - `GET` / `PUT /api/v1/challenges/{challenge_id}/writeup` — Get latest or save versioned challenge writeup.
 - `POST /api/v1/challenges/{challenge_id}/report/export` — Generate Markdown report (excludes plaintext flags unless `include_flag=true`, which logs an audit event).
 - `GET /api/v1/reports/export-solved` — Combined Markdown report across solved challenges (`include_flag=false` default).
-- `GET /api/v1/dashboard/summary` — Live counts and recent challenges/jobs/findings for Mission Control Dashboard.
+- `GET /api/v1/dashboard/summary` — Live counts and recent challenges/jobs/findings for Mission Control Dashboard. `tools_available` counts installed binaries; `tools_runnable` counts those the current sandbox status allows to launch; `sandbox_active` reports the sandbox probe.
 
 ---
 

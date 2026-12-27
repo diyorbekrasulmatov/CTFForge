@@ -51,6 +51,7 @@ import {
 } from "../jobs/jobPollingState";
 import { executeSingleFlightJobAction } from "../jobs/jobsHistoryState";
 import { ToolParametersForm } from "../jobs/ToolParametersForm";
+import { describeToolState } from "../jobs/toolsRegistryState";
 import {
   createInitialToolParamsDraftMap,
   resetSingleToolParamsDraft,
@@ -2554,6 +2555,7 @@ export function ChallengeWorkspaceView({
                     selectedToolMeta && selectedToolMeta.require_confinement && !selectedToolMeta.confinement_active,
                   );
                   const toolUnavailable = Boolean(selectedToolMeta && !selectedToolMeta.available);
+                  const toolState = selectedToolMeta ? describeToolState(selectedToolMeta) : null;
                   const canExecuteSelectedTool = artifactControls.canRunJobs && !toolUnavailable;
                   const isToolDisabled = (id: AllowlistedToolId): boolean => {
                     const meta = toolsRegistry.find((t) => t.tool_id === id);
@@ -2569,6 +2571,15 @@ export function ChallengeWorkspaceView({
                       <ShieldAlert aria-hidden="true" className="mr-1.5 inline size-4 align-text-bottom text-amber-300" />
                       bwrap+seccomp confinement is currently unavailable on this host; confined tool{" "}
                       <span className="font-mono">{toolId}</span> is blocked (fail-closed).
+                    </div>
+                  ) : toolUnavailable ? (
+                    <div
+                      role="alert"
+                      data-testid="tool-unavailable-reason"
+                      className="rounded-md border border-l-[3px] border-amber-500/40 border-l-amber-400 bg-amber-500/10 px-3 py-2.5 text-xs font-medium leading-relaxed text-amber-100"
+                    >
+                      <span className="font-mono">{toolId}</span> cannot run.{" "}
+                      {toolState?.detail ?? toolState?.label}
                     </div>
                   ) : null}
                   <div className="flex flex-wrap items-center justify-between gap-2">

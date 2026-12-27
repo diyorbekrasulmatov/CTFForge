@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from app.api.v1 import jobs
 from app.config import Settings
-from app.db.models import Challenge, ChallengeFile, Job
+from app.db.models import Challenge, ChallengeFile, Job, User
 from app.jobs import backend
 from app.schemas.jobs import JobCreateRequest
 from runner import executor
@@ -88,7 +88,8 @@ def test_registry_and_probe_ignore_new_and_unregistered_specs(
         assert executor.probe_tool_version(spec, test_settings.workdir_dir)["available"] is False
     probe = Mock(return_value={"available": False, "binary_path": None, "version": None})
     monkeypatch.setattr(jobs, "probe_tool_version", probe)
-    result = jobs.list_tools(settings=test_settings)
+    db = Mock(execute=Mock(return_value=[]))
+    result = jobs.list_tools(user=User(role="admin"), settings=test_settings, db=db)
     assert {item.tool_id for item in result["items"]} == expected_ids
     assert probe.call_count == len(expected_ids)
     with pytest.raises(HTTPException) as exc:
