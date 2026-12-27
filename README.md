@@ -1,8 +1,12 @@
 # CTFForge
 
+[![CI](https://github.com/diyorbekrasulmatov/CTFForge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/diyorbekrasulmatov/CTFForge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/diyorbekrasulmatov/CTFForge)](https://github.com/diyorbekrasulmatov/CTFForge/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **A local-first cybersecurity investigation workspace for CTF challenges, digital forensics, sandboxed offline analysis, evidence management, and automated reporting.**
 
-CTFForge brings an entire security investigation into one organized desktop web application running privately on your own Linux machine. Instead of juggling raw files in download folders, disconnected terminal commands, scattered notes, and messy spreadsheets, analysts can upload a file once, inspect it safely inside an isolated sandbox, map out their findings, and export a clean report with sensitive data automatically hidden.
+CTFForge brings an entire security investigation into one organized desktop web application running privately on your own Linux machine. Instead of juggling raw files in download folders, disconnected terminal commands, scattered notes, and messy spreadsheets, analysts can upload a file once, examine it with 11 sandboxed command-line tools and built-in offline labs, map out their findings, and export a clean report with flags hidden by default.
 
 ![CTFForge OBSIDIAN workspace overview](docs/screenshots/obsidian-dashboard.png)
 
@@ -54,25 +58,33 @@ CTFForge solves these problems in a single offline-first workspace with explicit
 
 ## Screenshots
 
-These screenshots were taken with v0.1.0. In v0.2.0 only the tool-status wording differs. All of them use benign synthetic challenge data and redacted placeholder flags (`CTF{***REDACTED***}`). The **OBSIDIAN** dashboard overview is shown at the top of this page; the remaining six views are below.
+Taken with v0.2.0, using made-up challenges and a synthetic image file. The **OBSIDIAN** dashboard is shown at the top of this page.
 
 ### OBSIDIAN (Default Engineering Workspace)
 
-![OBSIDIAN challenge workspace showing synthetic triage, artifact, findings, and masked flag](docs/screenshots/obsidian-workspace.png)
+**Automatic file analysis:** hashes, entropy, trailing data and a vaulted flag candidate.
 
-![OBSIDIAN investigation graph linking challenge entities](docs/screenshots/obsidian-graph.png)
+![OBSIDIAN analysis tab listing notable properties of an uploaded PNG file](docs/screenshots/obsidian-workspace.png)
+
+**Investigation Graph:** selecting a finding highlights the file and the tool run behind it.
+
+![OBSIDIAN investigation graph with the path from a file through a strings job to a finding highlighted](docs/screenshots/obsidian-graph.png)
+
+**Tool Registry:** the state, version and last successful job of each sandboxed tool.
+
+![OBSIDIAN tool registry showing four tools in the READY state](docs/screenshots/obsidian-tools.png)
 
 ### PARADOX (Floating-Window Desktop Environment)
 
 ![PARADOX dashboard overview](docs/screenshots/paradox-dashboard.png)
 
-![PARADOX challenge workspace](docs/screenshots/paradox-workspace.png)
+![PARADOX challenge workspace with file details and the process monitor](docs/screenshots/paradox-workspace.png)
 
 ### GHOST PROTOCOL (Structured Monospace Console)
 
 ![GHOST PROTOCOL dashboard overview](docs/screenshots/ghost-dashboard.png)
 
-![GHOST PROTOCOL challenge workspace](docs/screenshots/ghost-workspace.png)
+![GHOST PROTOCOL challenge workspace with four completed tool jobs](docs/screenshots/ghost-workspace.png)
 
 ---
 

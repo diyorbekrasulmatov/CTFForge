@@ -2,7 +2,7 @@
 
 Notable changes to CTFForge. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.2.0]
+## [0.2.0] - 2026-12-27
 
 A maintenance release: clearer setup, honest tool status and a repeatable browser test of one full investigation. No new labs or tools, no database migration and no change to the default security policy.
 
@@ -28,6 +28,7 @@ A maintenance release: clearer setup, honest tool status and a repeatable browse
 
 ### Documentation
 - Corrected the browser test requirements (Selenium, not Playwright), the CI triggers and the statement that archive parsing runs in isolated workers.
+- New README screenshots. The introduction no longer suggests that all analysis runs in the sandbox: only the 11 external tools do.
 
 ## [0.1.0] - 2026-12-24
 

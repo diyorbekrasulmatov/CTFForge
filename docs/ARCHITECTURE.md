@@ -45,7 +45,7 @@ Database                   Redis                   Artifact Storage
 ## 2. Technology Stack & Version Pinning
 
 ### 2.1 Backend
-- **Runtime:** Python 3.12+ (compatible with Oracle `3.12.3` and Kali `3.14.6`).
+- **Runtime:** Python 3.12+ (developed on `3.14.6`, CI runs `3.13`).
 - **Web & Validation:** `fastapi`, `uvicorn[standard]`, `pydantic` v2, `pydantic-settings`, `python-multipart`.
 - **Persistence & Migrations:** `sqlalchemy` 2.x, `alembic`, `psycopg[binary]` (prod PostgreSQL), `aiosqlite` / stdlib `sqlite3` (test/dev-local).
 - **Queues & Streaming:** `redis`, `rq` (abstracted behind `JobBackend` supporting `InlineJobBackend` for `test`/`dev-local` and `RQJobBackend` for Redis mode).
