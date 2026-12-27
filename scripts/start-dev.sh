@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Single-command CTFForge launcher (`./ctfforge` or `./scripts/start-dev.sh`).
-# Prepares secrets (if missing), safely backs up SQLite before applying pending migrations,
+# Prepares secrets (if missing), refuses to start on a missing or outdated database and says how to fix it,
 # rebuilds the React SPA when frontend sources changed, and starts single-worker FastAPI.
 set -euo pipefail
 umask 077
@@ -14,6 +14,7 @@ PORT="8080"
 DATA_DIR="${ROOT_DIR}/data"
 FORCE_REBUILD="false"
 CHECK_ONLY="false"
+CHECK_ARGS=()
 OPEN_BROWSER="true"
 
 usage() {
@@ -27,7 +28,8 @@ Usage: ./ctfforge [options]
   --port <PORT>       API port (default: 8080; ports 3000, 5173, 8000, 9001 are blocked)
   --data-dir <DIR>    Override data directory (default: ./data)
   --rebuild           Force rebuild of frontend/dist before starting
-  --check             Run read-only preflight check and exit
+  --check             Run read-only preflight check and exit (0 ready, 1 fix first, 2 starts but tools blocked)
+  --json              With --check, print the full machine-readable report
   -h, --help          Show this help message
 EOF
 }
@@ -41,6 +43,7 @@ while [[ $# -gt 0 ]]; do
     --data-dir) DATA_DIR="${2:?missing directory}"; shift 2 ;;
     --rebuild) FORCE_REBUILD="true"; shift ;;
     --check) CHECK_ONLY="true"; shift ;;
+    --json) CHECK_ARGS+=(--json); shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -56,7 +59,7 @@ if (( PORT < 1024 || PORT > 65535 )); then
 fi
 
 if [[ ! -x "${VENV_PY}" ]]; then
-  echo "Missing backend/.venv. Run 'make setup' first." >&2
+  echo "CTFForge is not installed yet (backend/.venv is missing). Run: make setup" >&2
   exit 1
 fi
 
@@ -64,7 +67,7 @@ export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="${ROOT_DIR}/backend"
 
 if [[ "${CHECK_ONLY}" == "true" ]]; then
-  exec "${VENV_PY}" -B "${ROOT_DIR}/scripts/preflight_check.py"
+  exec "${VENV_PY}" -B "${ROOT_DIR}/scripts/preflight_check.py" "${CHECK_ARGS[@]}"
 fi
 
 if [[ ! -f "${ROOT_DIR}/.env" ]]; then
@@ -73,48 +76,90 @@ fi
 
 mkdir -p -m 0700 "${DATA_DIR}/blobs" "${DATA_DIR}/work" "${DATA_DIR}/logs" "${DATA_DIR}/backups"
 chmod 700 "${DATA_DIR}" "${DATA_DIR}/blobs" "${DATA_DIR}/work" "${DATA_DIR}/logs" "${DATA_DIR}/backups"
+# Resolve before changing directory so a relative --data-dir keeps pointing at the same folder.
+DATA_DIR="$(cd "${DATA_DIR}" && pwd)"
 
 DB_FILE="${DATA_DIR}/ctfforge.db"
+MAKE_SUFFIX=""
 if [[ "${DATA_DIR}" != "${ROOT_DIR}/data" ]]; then
   export CTFFORGE_DATABASE_URL="sqlite:///${DB_FILE}"
   export CTFFORGE_STORAGE_DIR="${DATA_DIR}/blobs"
   export CTFFORGE_WORKDIR_DIR="${DATA_DIR}/work"
+  MAKE_SUFFIX=" DATA_DIR=$(printf '%q' "${DATA_DIR}")"
 fi
 
 cd "${ROOT_DIR}"
 
-# If an existing SQLite DB has pending Alembic migrations, create a verified backup first.
-if [[ -f "${DB_FILE}" ]]; then
-  NEEDS_MIGRATION="$("${VENV_PY}" -B - "${ROOT_DIR}/backend/alembic.ini" "${ROOT_DIR}/backend/migrations" "${DB_FILE}" <<'PY'
+if [[ ! -f "${DB_FILE}" ]]; then
+  cat >&2 <<EOF
+No CTFForge database at ${DB_FILE}.
+First-time setup, from ${ROOT_DIR}:
+  make db-init${MAKE_SUFFIX}   # create the database
+  make admin${MAKE_SUFFIX}     # create your sign-in account
+Then start CTFForge again.
+EOF
+  exit 1
+fi
+
+# Never migrate implicitly: report the schema state and the exact backup and upgrade commands.
+DB_STATE="$("${VENV_PY}" -B - "${ROOT_DIR}/backend/alembic.ini" "${ROOT_DIR}/backend/migrations" "${DB_FILE}" <<'PY'
 import sqlite3, sys
+from pathlib import Path
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 ini_path, script_loc, db_path = sys.argv[1], sys.argv[2], sys.argv[3]
 cfg = Config(ini_path)
 cfg.set_main_option("script_location", script_loc)
-head = ScriptDirectory.from_config(cfg).get_current_head()
-conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+scripts = ScriptDirectory.from_config(cfg)
+known = {rev.revision for rev in scripts.walk_revisions()}
+conn = sqlite3.connect(Path(db_path).as_uri() + "?mode=ro", uri=True)
 try:
     row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='alembic_version'").fetchone()
     if not row:
-        print("yes")
+        print("outdated")
     else:
         ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-        print("no" if (ver and ver[0] == head) else "yes")
+        if ver and ver[0] == scripts.get_current_head():
+            print("current")
+        else:
+            print("newer" if ver and ver[0] not in known else "outdated")
+finally:
+    conn.close()
+PY
+)"
+if [[ "${DB_STATE}" == "newer" ]]; then
+  echo "The database at ${DB_FILE} was created by a newer CTFForge version. Nothing was changed." >&2
+  echo "Use that newer version, or restore a backup made by this one (docs/BACKUP_RESTORE.md)." >&2
+  exit 1
+fi
+if [[ "${DB_STATE}" != "current" ]]; then
+  cat >&2 <<EOF
+The database at ${DB_FILE} needs an upgrade for this version. Nothing was changed.
+Stop any running CTFForge, then from ${ROOT_DIR}:
+  ./scripts/backup.sh --output-dir $(printf '%q' "${DATA_DIR}/backups") --db-path $(printf '%q' "${DB_FILE}") --blobs-dir $(printf '%q' "${DATA_DIR}/blobs")
+  make db-init${MAKE_SUFFIX}   # applies the upgrade
+Then start CTFForge again.
+EOF
+  exit 1
+fi
+
+if [[ "${PASSWORDLESS}" != "true" ]]; then
+  HAS_ACCOUNT="$("${VENV_PY}" -B - "${DB_FILE}" <<'PY'
+import sqlite3, sys
+from pathlib import Path
+
+conn = sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)
+try:
+    print("yes" if conn.execute("SELECT 1 FROM users WHERE is_active = 1 LIMIT 1").fetchone() else "no")
 finally:
     conn.close()
 PY
   )"
-  if [[ "${NEEDS_MIGRATION}" == "yes" ]]; then
-    echo "Pending database migration. Back up the database and authorize its upgrade before launch." >&2
+  if [[ "${HAS_ACCOUNT}" != "yes" ]]; then
+    echo "There is no active account to sign in with. From ${ROOT_DIR}, run: make admin${MAKE_SUFFIX}" >&2
     exit 1
   fi
-fi
-
-if [[ ! -f "${DB_FILE}" ]]; then
-  echo "Initialize the database and create the local administrator before launching." >&2
-  exit 1
 fi
 
 # Build (or rebuild) the React SPA if missing or stale compared to frontend sources.
@@ -127,6 +172,10 @@ elif [[ -n "$(find "${ROOT_DIR}/frontend/src" "${ROOT_DIR}/frontend/index.html" 
 fi
 
 if [[ "${NEED_BUILD}" == "true" ]]; then
+  if ! command -v npm >/dev/null 2>&1 || [[ ! -d "${ROOT_DIR}/frontend/node_modules" ]]; then
+    echo "The web interface needs to be built, but Node.js/npm or its packages are missing. Run: make setup" >&2
+    exit 1
+  fi
   echo "Building React Mission Control SPA (frontend/dist) ..."
   npm --prefix "${ROOT_DIR}/frontend" run build
 fi

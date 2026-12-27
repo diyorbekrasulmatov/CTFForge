@@ -3,16 +3,21 @@
 Inspects runtime dependencies, SQLite FTS5 support, allowlisted offline tool binaries,
 reserved port compliance, production config guardrails, data/secret file permissions,
 and host container tooling without mutating data or printing any secrets.
+
+Exit codes: 0 = ready; 1 = fix something before starting; 2 = CTFForge starts, but the sandbox is
+unavailable so no analysis tool will run. Missing optional tools never change the exit code.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
 import sqlite3
 import stat
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,8 +29,14 @@ from cryptography.fernet import Fernet  # noqa: E402
 
 from app.config import JobBackendType, RunMode, Settings  # noqa: E402
 from runner.confinement import has_bwrap_binary  # noqa: E402
-from runner.executor import is_full_confinement_available, probe_confinement  # noqa: E402
+from runner.executor import (  # noqa: E402
+    describe_tool_state,
+    is_full_confinement_available,
+    probe_confinement,
+    probe_tool_version,
+)
 from runner.registry.tools import TOOL_REGISTRY  # noqa: E402
+from runner.validators import offline_tools  # noqa: E402
 
 RESERVED_PORTS = frozenset({3000, 5173, 8000, 9001})
 
@@ -46,6 +57,17 @@ def check_offline_tools() -> dict[str, bool]:
         tool_id: (spec.resolve_binary() is not None)
         for tool_id, spec in sorted(TOOL_REGISTRY.items())
     }
+
+
+def verify_offline_tools(confinement: dict[str, object]) -> dict[str, dict[str, object]]:
+    """Run each installed tool's version command under the enforced policy, in a throwaway directory."""
+    verified: dict[str, dict[str, object]] = {}
+    with tempfile.TemporaryDirectory(prefix="ctfforge-preflight-") as tmp:
+        for spec in offline_tools():
+            probe = probe_tool_version(spec, Path(tmp) / "work")
+            state, detail = describe_tool_state(spec, probe, confinement=confinement)
+            verified[spec.tool_id] = {"state": state, "detail": detail, "version": probe["version"]}
+    return verified
 
 
 def check_host_ops_binaries() -> dict[str, bool]:
@@ -160,6 +182,7 @@ def run_preflight(root_dir: Path = ROOT) -> dict[str, object]:
         "reserved_ports_clear": port_ok,
         "data_permissions_ok": perms_ok,
         "offline_tools": check_offline_tools(),
+        "tool_verification": verify_offline_tools(confinement_probe),
         "bwrap_available": has_bwrap_binary(),
         "confinement_probe": confinement_probe,
         "confinement_full": is_full_confinement_available(confinement_probe),
@@ -175,19 +198,81 @@ def run_preflight(root_dir: Path = ROOT) -> dict[str, object]:
     }
 
 
-def main(root_dir: Path = ROOT) -> int:
-    report = run_preflight(root_dir)
-    print(json.dumps(report, indent=2, sort_keys=True))
-    if not (
-        report["sqlite_fts5"]
-        and report["prod_fail_closed_guard"]
-        and report["passwordless_fail_closed_guard"]
-        and report["reserved_ports_clear"]
-        and report["data_permissions_ok"]
-    ):
+def find_blocking_problems(report: dict[str, object], root_dir: Path = ROOT) -> list[str]:
+    """Return problems that must be fixed before CTFForge can be trusted to start."""
+    problems = []
+    if not report["sqlite_fts5"]:
+        problems.append("Python's SQLite has no FTS5 support. Install a Python build that includes it.")
+    if not (report["prod_fail_closed_guard"] and report["passwordless_fail_closed_guard"]):
+        problems.append("A security startup guard did not reject an unsafe configuration. Do not use this copy.")
+    if not report["reserved_ports_clear"]:
+        problems.append("CTFFORGE_API_PORT or CTFFORGE_UI_PORT is reserved. Use another port, e.g. 8080.")
+    permissions: dict[str, str] = report["data_permissions"]  # type: ignore[assignment]
+    for rel, status in permissions.items():
+        if status == "symlink":
+            problems.append(f"{rel} is a symbolic link. Replace it with a real file or folder.")
+        elif status.startswith("mode_"):
+            mode = "600" if rel in (".env", "data/ctfforge.db") else "700"
+            problems.append(f"Other users can access {rel}. Run: chmod {mode} {root_dir / rel}")
+    return problems
+
+
+def exit_code_for(report: dict[str, object], problems: list[str]) -> int:
+    if problems:
         return 1
-    return 0
+    return 0 if report["confinement_full"] else 2
+
+
+def render_summary(report: dict[str, object], problems: list[str]) -> str:
+    """Plain-language report for a first-time user. Use --json for every raw field."""
+    permissions: dict[str, str] = report["data_permissions"]  # type: ignore[assignment]
+    tools: dict[str, dict[str, object]] = report["tool_verification"]  # type: ignore[assignment]
+    confinement: dict[str, object] = report["confinement_probe"]  # type: ignore[assignment]
+    ready = sum(1 for tool in tools.values() if tool["state"] == "ready")
+
+    lines = [
+        "CTFForge preflight (read-only)",
+        "",
+        f"  Python          {report['python_version']}",
+        f"  SQLite FTS5     {'ok' if report['sqlite_fts5'] else 'missing'}",
+        f"  Settings (.env) {'found' if permissions['.env'] != 'absent' else 'not created yet - run: make secrets'}",
+        "  Database        "
+        + ("found" if permissions["data/ctfforge.db"] != "absent" else "not created yet - run: make db-init"),
+    ]
+    if report["confinement_full"]:
+        lines.append("  Sandbox         working (bwrap+seccomp test passed)")
+    else:
+        lines.append(f"  Sandbox         unavailable - {confinement.get('reason') or 'test failed'}")
+
+    lines += ["", f"Tools: {ready} of {len(tools)} passed a version check inside the sandbox"]
+    for tool_id, tool in tools.items():
+        label = str(tool["state"]).replace("_", " ")
+        lines.append(f"  {tool_id:<14} {label:<20} {tool['version'] or tool['detail'] or ''}".rstrip())
+    lines += ["  A passed check shows the tool starts. It does not show that a job on your file will succeed.", ""]
+
+    if problems:
+        lines.append("Result: fix this before starting CTFForge")
+        lines += [f"  - {problem}" for problem in problems]
+    elif not report["confinement_full"]:
+        lines.append("Result: CTFForge can start, but no analysis tool will run until the sandbox works.")
+        lines.append("  Install bubblewrap (sudo apt install bubblewrap) if it is missing.")
+        lines.append("  If it is installed, unprivileged user namespaces are probably disabled on this system.")
+        lines.append("  See 'Sandbox unavailable' in docs/ENVIRONMENT.md.")
+    elif ready < len(tools):
+        lines.append(f"Result: ready. {len(tools) - ready} optional tool(s) above are not usable yet.")
+    else:
+        lines.append("Result: ready.")
+    return "\n".join(lines)
+
+
+def main(root_dir: Path = ROOT, *, as_json: bool = False) -> int:
+    report = run_preflight(root_dir)
+    problems = find_blocking_problems(report, root_dir)
+    print(json.dumps(report, indent=2, sort_keys=True) if as_json else render_summary(report, problems))
+    return exit_code_for(report, problems)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser(description="Read-only CTFForge readiness check")
+    parser.add_argument("--json", action="store_true", help="print the full machine-readable report")
+    raise SystemExit(main(as_json=parser.parse_args().json))

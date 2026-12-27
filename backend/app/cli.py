@@ -16,7 +16,7 @@ from app.db.session import build_engine, build_session_factory
 from app.services.audit import log_audit
 
 
-def _create_user(username: str, password: str, role: str, email: str | None) -> int:
+def _create_user(username: str, password_hash: str, role: str, email: str | None) -> int:
     settings = get_settings()
     engine = build_engine(settings.database_url)
     Base.metadata.create_all(bind=engine)
@@ -30,7 +30,7 @@ def _create_user(username: str, password: str, role: str, email: str | None) -> 
         user = User(
             username=username,
             email=email,
-            password_hash=hash_password(password),
+            password_hash=password_hash,
             role=role,
             is_active=True,
         )
@@ -73,9 +73,17 @@ def main(argv: list[str] | None = None) -> int:
 
     password = args.password
     if not password:
-        password = getpass.getpass("Password: ")
+        password = getpass.getpass(f"Password for '{args.username}' (at least 8 characters): ")
+        if getpass.getpass("Repeat password: ") != password:
+            print("Passwords do not match. No account was created.", file=sys.stderr)
+            return 1
     role = getattr(args, "role", "admin" if args.command == "create-admin" else "member")
-    return _create_user(args.username, password, role, args.email)
+    try:
+        password_hash = hash_password(password)
+    except ValueError as exc:
+        print(f"{exc}. No account was created.", file=sys.stderr)
+        return 1
+    return _create_user(args.username, password_hash, role, args.email)
 
 
 if __name__ == "__main__":
