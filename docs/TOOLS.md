@@ -42,5 +42,18 @@
 ## 3. Fail-Closed Confinement (`runner/confinement.py`, Milestone 2)
 
 - Tools marked `require_confinement=True` (`readelf`, `objdump`, `pdfid`, `sevenz`, `steghide_info`, `upx_info`) execute exclusively inside Bubblewrap (`/usr/bin/bwrap`) with `--unshare-all`, `--unshare-user`, `--disable-userns`, `--new-session`, `--die-with-parent`, `--cap-drop ALL`, usrmerge-aware read-only mounts (`/usr`, `bin/lib/lib64/sbin`, `/etc/alternatives`, `/etc/ld.so.cache`, `/etc/magic`, `/etc/ssl/certs`), bounded 32 MiB `--tmpfs /tmp`, read-only `--ro-bind` `/work` (`target_artifact` `0400`), `--clearenv`, and a classic seccomp-BPF syscall filter (`amd64` / `arm64`) returning `EPERM` on `ptrace`, `process_vm_*`, `mount`, `unshare`, `setns`, `bpf`, `io_uring_setup`, and keyring/module syscalls.
-- If `bwrap` or user namespaces are unavailable, `GET /api/v1/tools` marks confined tools unavailable (`confinement_active=False`), `POST /api/v1/challenges/{id}/jobs` fails closed (`503`), `ChallengeWorkspaceView` disables selection/execution, and `runner/executor.py` refuses unconfined launch.
+- If `bwrap` or user namespaces are unavailable, `GET /api/v1/tools` reports tools as `sandbox_unavailable` (`confinement_active=False`), `POST /api/v1/challenges/{id}/jobs` fails closed (`503`), `ChallengeWorkspaceView` disables selection/execution, and `runner/executor.py` refuses unconfined launch.
 - Negative `probe_confinement()` results expire after a `5s` TTL (`_CONFINEMENT_NEGATIVE_TTL_SECONDS`).
+
+---
+
+## 4. What the Tool Status Means
+
+| Status | What was checked |
+|---|---|
+| `NOT INSTALLED` | No binary at the expected path |
+| `SANDBOX UNAVAILABLE` | The binary exists, but the sandbox test failed, so CTFForge will not start it |
+| `CHECK FAILED` | The binary exists and the sandbox works, but the tool's version command failed |
+| `READY` | The tool's version command ran under the enforced policy |
+
+`READY` shows that a tool starts. It does not show that a job on your file will succeed. The **Tool Registry** page also shows the last successful job for each tool, which is the evidence of a real run. `steghide_info` and `upx_info` return an error code for ordinary files without hidden or packed data, so they can be `READY` without a successful job.

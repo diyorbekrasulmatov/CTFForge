@@ -38,6 +38,16 @@ All external tools are invoked exclusively via `backend/runner/executor.py` with
 | `steghide_info` | `steghide` | Read-only header probe (confined) |
 | `upx_info` | `upx-ucl` | Packer list/integrity check (confined) |
 
+Run `./ctfforge --check` to see which tools work on your computer. A missing tool only disables that tool.
+
+## Sandbox unavailable
+
+If `./ctfforge --check` ends with "no analysis tool will run", CTFForge still starts, but every external tool stays blocked. This is deliberate: tools never fall back to running without the sandbox.
+
+1. Install Bubblewrap: `sudo apt install bubblewrap`.
+2. If it is installed, your system probably blocks unprivileged user namespaces. Test it with `bwrap --ro-bind / / --unshare-user true`. No output means it works.
+3. Ubuntu 23.10 and newer restrict these namespaces with AppArmor, and containers often block them. Changing that is a system-wide security setting, so read your distribution's documentation before you decide. A virtual machine where the feature is enabled is a safe alternative.
+
 ## Default Port Allocation
 
 | Service | Default Address | Notes |

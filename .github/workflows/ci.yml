@@ -11,9 +11,10 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Install system tools and confinement prerequisites
@@ -33,15 +34,15 @@ jobs:
       - name: Run backend test suite
         run: PYTHONPATH=backend python -B -m pytest -q -p no:cacheprovider backend/tests
       - name: Dependency audit
-        # CVE-2026-137940 (Pillow < 13.1.0 ImageMath DIV_I/MOD_I INT32_MIN/-1 DoS):
-        # no 13.1.0 release exists on PyPI yet, and CTFForge does not import or call ImageMath.
+        # The one exception is documented in docs/TESTING.md, including when to remove it.
         run: pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm --prefix frontend ci
@@ -49,3 +50,29 @@ jobs:
       - run: npm --prefix frontend test
       - run: npm --prefix frontend run build
       - run: npm --prefix frontend audit
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install system tools and confinement prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap file libmagic1 binutils
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: python -m pip install -r backend/requirements-browser.txt
+      - run: npm --prefix frontend ci
+      - name: Browser checks
+        env:
+          CTFFORGE_PYTHON: python
+          # Preinstalled on the runner with a matching driver version.
+          CTFFORGE_CHROME: /usr/bin/google-chrome
+          CTFFORGE_CHROMEDRIVER: /usr/bin/chromedriver
+        run: ./scripts/verify_browsers.sh

@@ -30,7 +30,7 @@ Scope records authorize offline review. Network jobs are disabled.
 | **Unsafe production boot** | `Settings.validate_runtime_security()` fails closed in `prod` if secrets are placeholders, `DEBUG=true`, `ALLOW_HOST_EXECUTION=true`, `AUTH_ENABLED=false`, `COOKIE_SECURE=false`, or SQLite is configured | Phase 1 |
 | **Malicious uploads & path traversal** | Streaming 50 MB/file & 200 MB/challenge caps, filename sanitization, SHA-256 content-addressed blobs outside web root, magic-type inspection, symlink rejection | Phase 2 |
 | **Command & option injection** | AST-enforced boundary confining `subprocess` strictly to `runner/executor.py` (`shell=False`, typed allowlists, no free-form args, isolated workdir, rlimits, process-group `SIGKILL`) | Phase 3 |
-| **Zip bombs / Zip-slip / Parser DoS** | Non-extracting header/entry/symlink/ratio checks in analyzer (`>100:1` ratio flagged) and bounded decompression/timeouts in isolated workers | Phase 4 |
+| **Zip bombs / Zip-slip / Parser DoS** | Non-extracting header/entry/symlink/ratio checks in analyzer (`>100:1` ratio flagged) and bounded decompression with cooperative time limits. This Python parsing runs inside the API process, not in the sandbox (see §2.1) | Phase 4 |
 | **Flag leakage in reports/logs** | Flags encrypted via `MultiFernet`, masked in list APIs, excluded from Markdown writeups by default unless explicitly opted in (`include_flag=true`); saved `writeups` narrative fields stored unredacted in plaintext in the database (owner/admin-only, `Cache-Control: no-store`; see §5) | Phase 2–5 / Phase 8 |
 | **SSRF / DNS rebinding / unauthorized scans** | Scope validation + IP pinning + loopback/link-local/metadata blocking in `worker-net` | Phase 7 |
 | **AI data leakage / prompt injection** | Single-use payload-hash-bound consent token (`ai_consent_log`), automatic redaction, human proposal review gate | Phase 8 |
@@ -42,6 +42,16 @@ Scope records authorize offline review. Network jobs are disabled.
 ### Verified & Supported Runtime Modes Today
 - **`dev-local` (single-process FastAPI + SQLite + `InlineJobBackend`):** Run as one `uvicorn` API worker process (`--workers 1`, default in `scripts/start-dev.sh` and `Makefile`) with in-process job execution, SQLite WAL storage, and in-memory live SSE streaming.
 - **`test`:** Ephemeral SQLite + `InlineJobBackend` automated `pytest` verification.
+
+### 2.1 In-process Python parsing
+
+Only the 11 external tools run in the `bwrap` + `seccomp-BPF` sandbox. Automatic triage and the Python lab engines (archive, image, audio and PCAP parsing, including Pillow, NumPy and SciPy) run inside the API process as your user.
+
+- A bug in one of those libraries that a crafted file can trigger would affect the CTFForge process itself. It could crash the app or, for a memory-safety bug, act with your user's permissions.
+- Size, ratio, pixel and time limits reduce the risk. The time limits are cooperative, so they cannot interrupt a native call that is already running.
+- For files you believe are hostile, run CTFForge in a disposable virtual machine or under a separate OS account.
+
+Moving these parsers into a separate sandboxed process is a larger design change and is not part of v0.2.0.
 
 ### Unsupported / Unverified Multi-Worker & Distributed Paths
 Running multiple FastAPI worker processes (`--workers > 1`), enabling `JOB_BACKEND=rq` (`worker/main.py`), or deploying the `compose.yaml` / `compose.prod.yaml` PostgreSQL + Redis + Caddy stack is **not currently supported or runtime-verified** due to the following architectural boundaries:
