@@ -391,7 +391,7 @@ export function GhostShell({
           <button
             type="button"
             onClick={() => updateLayout("ghost", (p) => ({ ...p, maximized: !p.maximized }))}
-            aria-label={layout.maximized ? "Restore terminal rails" : "Maximize terminal viewport"}
+            aria-label={layout.maximized ? "[RESTORE] terminal rails" : "[MAX] Maximize terminal viewport"}
             className="hidden items-center gap-1 border px-2 py-1 text-[10px] hover:border-[var(--accent-secondary)] sm:inline-flex"
             style={{
               borderColor: "var(--border-default)",

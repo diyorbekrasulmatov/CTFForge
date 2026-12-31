@@ -578,7 +578,7 @@ export function ParadoxShell({
           <button
             type="button"
             onClick={onOpenPalette}
-            aria-label="Search or jump to command"
+            aria-label="Search or jump to command Ctrl+K"
             className="inline-flex items-center gap-1.5 rounded-md border p-1.5 text-[11px] hover:border-[var(--border-strong)] sm:px-2.5 sm:py-1"
             style={{
               borderColor: "var(--border-default)",
@@ -587,8 +587,8 @@ export function ParadoxShell({
             }}
           >
             <Search className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
-            <span className="hidden sm:inline">Search or jump to command</span>
-            <kbd className="hidden font-mono text-[9px] opacity-80 sm:inline">Ctrl+K</kbd>
+            <span className="hidden sm:inline">Search or jump to command</span>{" "}
+            <kbd className="hidden font-mono text-[9px] sm:inline">Ctrl+K</kbd>
           </button>
 
           <button

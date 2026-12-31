@@ -59,6 +59,19 @@ def run_checks(url: str, root: Path, admin_pw: str, member_pw: str, screenshots_
             "return document.documentElement.scrollWidth > document.documentElement.clientWidth;",
         )
         assert not overflow, f"Horizontal overflow detected at {label}"
+        # Voice control users say what they see, so an accessible name has to contain the visible text.
+        unnamed = browser.execute_script(
+            """
+            const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const shown = [...document.querySelectorAll('[aria-label]')].filter((el) => el.offsetParent);
+            return shown
+              .filter((el) => el.matches('button, a')
+                ? !plain(el.getAttribute('aria-label')).includes(plain(el.innerText))
+                : el.matches('div[tabindex]:not([role]), span[tabindex]:not([role])'))
+              .map((el) => el.getAttribute('aria-label'));
+            """,
+        )
+        assert not unnamed, f"Accessible name or role missing at {label}: {unnamed}"
 
     with chromium(root, window="1440,900") as browser:
         wait = WebDriverWait(browser, 20)

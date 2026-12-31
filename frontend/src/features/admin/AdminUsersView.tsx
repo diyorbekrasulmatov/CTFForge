@@ -241,7 +241,7 @@ export function AdminUsersView({
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" role="region" aria-label="Users table" tabIndex={0}>
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 bg-[#121A26] text-slate-400">
                   <tr>

@@ -460,7 +460,7 @@ export function ObsidianShell({
         <button
           type="button"
           onClick={onOpenPalette}
-          aria-label="Open Command Palette"
+          aria-label="Search or jump to command Ctrl+K"
           className="inline-flex items-center justify-between gap-2 rounded-md border p-1.5 text-xs transition-colors hover:border-[var(--border-strong)] md:w-64 md:px-2.5 md:py-1 lg:w-72"
           style={{
             borderColor: "var(--border-default)",
@@ -471,7 +471,7 @@ export function ObsidianShell({
           <span className="flex min-w-0 items-center gap-2 truncate">
             <Search className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden truncate md:inline">Search or jump to command</span>
-          </span>
+          </span>{" "}
           <kbd
             className="hidden shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] md:inline"
             style={{

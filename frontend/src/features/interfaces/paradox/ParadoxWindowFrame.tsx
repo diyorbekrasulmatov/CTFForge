@@ -165,6 +165,7 @@ export function ParadoxWindowFrame({
         <div
           {...pointerHandlers("move")}
           data-window-move
+          role="group"
           tabIndex={0}
           aria-label={`Move ${title} using arrow keys`}
           title="Drag to move or snap to an edge. Arrow keys move, Shift moves farther."
@@ -258,6 +259,7 @@ export function ParadoxWindowFrame({
       {!geometry.maximized ? (
         <div
           {...pointerHandlers("resize")}
+          role="group"
           tabIndex={0}
           aria-label={`Resize ${title}`}
           title="Drag or use arrow keys to resize window"

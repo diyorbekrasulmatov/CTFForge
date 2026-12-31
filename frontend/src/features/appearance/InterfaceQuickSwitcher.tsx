@@ -99,7 +99,7 @@ export function InterfaceQuickSwitcher({
         }}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Switch UI environment (current: ${currentMeta.name})`}
+        aria-label={`${currentMeta.name}, switch UI environment`}
         title={`Switch interface environment (${currentMeta.shortcut})`}
         onClick={() => setOpen((v) => !v)}
         className={`inline-flex items-center gap-1.5 border text-xs transition-colors ${
