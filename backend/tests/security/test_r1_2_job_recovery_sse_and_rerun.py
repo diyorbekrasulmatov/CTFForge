@@ -17,6 +17,7 @@ import time
 from typing import Any
 import uuid
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -223,7 +224,8 @@ def test_r12_qa_i_01_startup_reconciles_orphaned_jobs_unblocks_delete_and_preser
 
     monkeypatch.setattr(app_main, "create_job_backend", lambda *a, **kw: _DummyRQBackend())
     rq_settings = test_settings.model_copy(update={"job_backend": JobBackendType.RQ})
-    rq_app = app_main.create_app(rq_settings)
+    with pytest.warns(RuntimeWarning, match=r"^Unsupported runtime configuration: CTFFORGE_JOB_BACKEND=rq selected"):
+        rq_app = app_main.create_app(rq_settings)
     with TestClient(rq_app):
         with rq_app.state.session_factory() as db:
             rq_row = db.get(Job, rq_job_id)

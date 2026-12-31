@@ -678,14 +678,14 @@ def create_saved_command(
     spec = get_offline_tool(payload.tool_id)
     if spec is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Unknown or disabled offline tool_id",
         )
     try:
         validated_params = spec.param_model.model_validate(payload.params or {}).model_dump()
     except Exception:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Invalid tool preset parameters",
         ) from None
 
@@ -1069,7 +1069,7 @@ def create_script(
     try:
         validation = validate_safe_python_script(payload.code)
     except ScriptPolicyError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
 
     clean_name = _scrub_with_challenge_regex(payload.name, ch, max_len=120)
     if len(clean_name) < 2:
@@ -1127,7 +1127,7 @@ def update_script(
         try:
             validation = validate_safe_python_script(payload.code)
         except ScriptPolicyError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
         if validation.code_sha256 != script.code_sha256:
             script.code = payload.code
             script.code_sha256 = validation.code_sha256
@@ -1194,7 +1194,7 @@ def approve_script(
     try:
         validation = validate_safe_python_script(script.code)
     except ScriptPolicyError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
     if payload.expected_sha256 != validation.code_sha256 or script.code_sha256 != validation.code_sha256:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1298,7 +1298,7 @@ def run_script(
                 input_bytes=input_bytes,
             )
         except ScriptPolicyError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from None
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
     finally:
         _SCRIPT_EXEC_SEMAPHORE.release()
 
@@ -1391,11 +1391,11 @@ def import_investigation_bundle(
         parsed = parse_investigation_bundle_json(payload.bundle_json)
     except InvestigationImportError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from None
     except ValueError:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Invalid investigation bundle",
         ) from None
 

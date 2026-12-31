@@ -29,9 +29,13 @@ dependencies = [
 dev = [
     "pytest==9.0.3",
     "aiosqlite==0.21.0",
+    "httpx2==2.18.2",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = [
+    "error:.*HTTP_422_UNPROCESSABLE_ENTITY",
+    "error:Using .*starlette.testclient.* is deprecated",
+]
