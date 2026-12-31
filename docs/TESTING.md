@@ -71,6 +71,10 @@ make verify-browser
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. A push to another branch without a pull request does not start it. The backend, frontend and browser jobs run separately.
 
+### Known warning: Binwalk package
+
+While CI installs Ubuntu's `binwalk` package, the installer prints a warning about that package's own Python code. CTFForge neither contains nor imports this code. It only starts the installed `binwalk` program in the sandbox, and prefers `binwalk3` when that is installed. The warning does not affect any result, and only a newer Ubuntu package can remove it. CI leaves it visible on purpose.
+
 ## Dependency Audit Exception
 
 CI runs `pip-audit` with one exception.

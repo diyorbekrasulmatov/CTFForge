@@ -2,6 +2,23 @@
 
 Notable changes to CTFForge. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Accessible names of the search, interface and terminal buttons now contain their visible text, so voice control can find them.
+- PARADOX window handles for moving and resizing have a role, so their names and instructions are announced.
+- The users, jobs and audit tables can be scrolled with the keyboard.
+- Higher contrast for the `Ctrl+K` hint in PARADOX.
+
+### Changed
+- Time limits in the isolated regex and extraction tests start when the worker is ready. Before, they included loading Python libraries and failed on Python 3.14. The limits themselves are unchanged.
+- Two redaction tests pass their own time limit instead of relying on the short default budget, which a busy computer can exceed. The budget in the application is unchanged.
+- `make verify-browser` checks accessible names and handle roles in all three interfaces.
+- Updated the test client and HTTP status constants for current Starlette versions. Tests no longer hide deprecation warnings.
+
+### Documentation
+- Explained the Binwalk installation warning in CI.
+
 ## [0.2.0] - 2026-12-27
 
 A maintenance release: clearer setup, honest tool status and a repeatable browser test of one full investigation. No new labs or tools, no database migration and no change to the default security policy.
@@ -34,5 +51,6 @@ A maintenance release: clearer setup, honest tool status and a repeatable browse
 
 Initial public release.
 
+[Unreleased]: https://github.com/diyorbekrasulmatov/CTFForge/compare/v0.2.0...main
 [0.2.0]: https://github.com/diyorbekrasulmatov/CTFForge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/diyorbekrasulmatov/CTFForge/releases/tag/v0.1.0
