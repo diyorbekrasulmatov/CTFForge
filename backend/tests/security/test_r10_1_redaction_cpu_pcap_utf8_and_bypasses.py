@@ -44,14 +44,20 @@ def test_r101_anchor_loop_cpu_bounds_and_cross_window_fail_closed_deadline(tmp_p
     assert prof_overlap.prefix_anchor_ch is None
 
     # Previously 1.80s (4 MiB UTF-16 colons) and 2.58s (10 MB double-NUL)
+    # Each scan gets the time that is asserted below. With the shorter default budget, a slow or busy
+    # computer masks the unscanned rest, as intended, and the span counts would say nothing about the scan.
     t0 = time.monotonic()
-    r_col = redact_flags_in_bytes(b":\x00" * 2_097_152, custom_regex=r"0:[A-Z:]+", trailing_truncated=True)
+    r_col = redact_flags_in_bytes(
+        b":\x00" * 2_097_152, custom_regex=r"0:[A-Z:]+", trailing_truncated=True, deadline=t0 + 0.75
+    )
     dt_col = time.monotonic() - t0
     assert dt_col < 0.75
     assert r_col.redacted_spans_count == 0
 
     t0 = time.monotonic()
-    r_dnul = redact_flags_in_bytes(b"A\x00\x00A" * 2_500_000, custom_regex=r"ACME\{[A-Z]+\}", trailing_truncated=True)
+    r_dnul = redact_flags_in_bytes(
+        b"A\x00\x00A" * 2_500_000, custom_regex=r"ACME\{[A-Z]+\}", trailing_truncated=True, deadline=t0 + 1.0
+    )
     dt_dnul = time.monotonic() - t0
     assert dt_dnul < 1.0
     assert r_dnul.redacted_spans_count == 0
@@ -60,7 +66,9 @@ def test_r101_anchor_loop_cpu_bounds_and_cross_window_fail_closed_deadline(tmp_p
     p_u16_col = tmp_path / "u16_colons.bin"
     p_u16_col.write_bytes(b":\x00" * 8_388_608)
     t0 = time.monotonic()
-    sl_col, total_col, _, spans_col = read_redacted_blob_slice(p_u16_col, 0, p_u16_col.stat().st_size, custom_regex=r"0:[A-Z:]+")
+    sl_col, total_col, _, spans_col = read_redacted_blob_slice(
+        p_u16_col, 0, p_u16_col.stat().st_size, custom_regex=r"0:[A-Z:]+", deadline=t0 + 1.0
+    )
     assert time.monotonic() - t0 < 1.0
     assert total_col == 16_777_216
     assert spans_col == 0

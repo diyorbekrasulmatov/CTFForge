@@ -30,6 +30,28 @@ from runner.executor import execute_argv
 from runner.limits import ResourceLimits
 
 
+def _mp_run_when_ready(ready: object, target: object, args: tuple[object, ...]) -> None:
+    # Load what the workers use first, so each time limit below covers only the code under test.
+    import engines.file_analyzer.analyzer
+    import engines.flags
+    import engines.forensics  # noqa: F401
+
+    ready.set()  # type: ignore[attr-defined]
+    target(*args)  # type: ignore[operator]
+
+
+def _start_isolated(ctx: object, target: object, args: tuple[object, ...]) -> multiprocessing.Process:
+    """Start a worker process and return once it is about to run `target`."""
+    ready = ctx.Event()  # type: ignore[attr-defined]
+    proc = ctx.Process(target=_mp_run_when_ready, args=(ready, target, args))  # type: ignore[attr-defined]
+    proc.start()
+    if not ready.wait(timeout=60.0):
+        proc.terminate()
+        proc.join(timeout=1.0)
+        pytest.fail("Isolated worker did not start within 60s")
+    return proc
+
+
 def _mp_run_regex_worker(pattern: str, text: str, err_q: object) -> None:
     try:
         compiled = validate_safe_flag_regex(pattern)
@@ -41,8 +63,7 @@ def _mp_run_regex_worker(pattern: str, text: str, err_q: object) -> None:
 def _run_regex_isolated(pattern: str, text: str, *, timeout_seconds: float = 2.0) -> None:
     ctx = multiprocessing.get_context("forkserver")
     err_q = ctx.Queue()
-    proc = ctx.Process(target=_mp_run_regex_worker, args=(pattern, text, err_q))
-    proc.start()
+    proc = _start_isolated(ctx, _mp_run_regex_worker, (pattern, text, err_q))
     proc.join(timeout=timeout_seconds)
     if proc.is_alive():
         proc.terminate()
@@ -2273,8 +2294,7 @@ def _run_redaction_isolated(
 ) -> None:
     ctx = multiprocessing.get_context("forkserver")
     err_q = ctx.Queue()
-    proc = ctx.Process(target=_mp_run_redaction_worker, args=(text, custom_regex, repeats, err_q))
-    proc.start()
+    proc = _start_isolated(ctx, _mp_run_redaction_worker, (text, custom_regex, repeats, err_q))
     proc.join(timeout=timeout_seconds)
     if proc.is_alive():
         proc.terminate()
@@ -3998,8 +4018,7 @@ def _mp_run_ioc_worker(raw_bytes: bytes, out_q: object) -> None:
 def _run_ioc_isolated(raw_bytes: bytes, *, timeout_seconds: float = 2.0) -> tuple[dict[str, object], float]:
     ctx = multiprocessing.get_context("forkserver")
     out_q = ctx.Queue()
-    proc = ctx.Process(target=_mp_run_ioc_worker, args=(raw_bytes, out_q))
-    proc.start()
+    proc = _start_isolated(ctx, _mp_run_ioc_worker, (raw_bytes, out_q))
     proc.join(timeout=timeout_seconds)
     if proc.is_alive():
         proc.terminate()
@@ -4048,8 +4067,7 @@ def test_h6_new_01_email_ioc_linear_scaling_and_redos_resistance() -> None:
     # Verify bounded _EMAIL_RE itself is also linear under the isolated process timeout
     ctx = multiprocessing.get_context("forkserver")
     re_q = ctx.Queue()
-    re_proc = ctx.Process(target=_mp_run_email_re_worker, args=("a." * 50_000, re_q))
-    re_proc.start()
+    re_proc = _start_isolated(ctx, _mp_run_email_re_worker, ("a." * 50_000, re_q))
     re_proc.join(timeout=2.0)
     if re_proc.is_alive():
         re_proc.terminate()

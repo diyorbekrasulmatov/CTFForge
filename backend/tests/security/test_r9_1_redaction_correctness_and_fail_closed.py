@@ -102,9 +102,13 @@ def test_r91_post_r8_audit_02_over_3mib_flags_never_fail_open() -> None:
     compiled = compile_safe_flag_regex(pat)
     assert compiled is not None
 
+    # This test checks what is masked, not how fast, so a busy computer must not end a scan early.
+    def enough_time() -> float:
+        return time.monotonic() + 10.0
+
     # 1. Exact post-R8 reproduction: 3.2 MiB complete flag in bytes
     big_flag = b"prefix " + b"ACME{" + (b"A" * 3_200_000) + b"}" + b" suffix"
-    red_big = redact_flags_in_bytes(big_flag, custom_regex=pat, compiled_custom=compiled)
+    red_big = redact_flags_in_bytes(big_flag, custom_regex=pat, compiled_custom=compiled, deadline=enough_time())
     assert red_big.redacted_spans_count >= 1
     assert b"ACME{" not in red_big.redacted_bytes
     assert red_big.redacted_bytes.startswith(b"prefix ")
@@ -113,7 +117,7 @@ def test_r91_post_r8_audit_02_over_3mib_flags_never_fail_open() -> None:
 
     # 2. 6.5 MiB multi-window flag across >=3 scan windows still scrubbed cleanly
     huge_flag = b"ACME{" + (b"B" * 6_500_000) + b"}"
-    red_huge = redact_flags_in_bytes(huge_flag, custom_regex=pat, compiled_custom=compiled)
+    red_huge = redact_flags_in_bytes(huge_flag, custom_regex=pat, compiled_custom=compiled, deadline=enough_time())
     assert red_huge.redacted_spans_count >= 1
     assert set(red_huge.redacted_bytes) == {ord("*")}
 
@@ -139,7 +143,11 @@ def test_r91_post_r8_audit_02_over_3mib_flags_never_fail_open() -> None:
         benign_compiled = compile_safe_flag_regex(benign_pat)
         benign = b"A" * 4_000_000
         red_benign = redact_flags_in_bytes(
-            benign, custom_regex=benign_pat, compiled_custom=benign_compiled, trailing_truncated=False
+            benign,
+            custom_regex=benign_pat,
+            compiled_custom=benign_compiled,
+            trailing_truncated=False,
+            deadline=enough_time(),
         )
         assert red_benign.redacted_spans_count == 0
         assert red_benign.redacted_bytes == benign
