@@ -39,7 +39,7 @@ def _mp_run_regex_worker(pattern: str, text: str, err_q: object) -> None:
 
 
 def _run_regex_isolated(pattern: str, text: str, *, timeout_seconds: float = 2.0) -> None:
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("forkserver")
     err_q = ctx.Queue()
     proc = ctx.Process(target=_mp_run_regex_worker, args=(pattern, text, err_q))
     proc.start()
@@ -1091,6 +1091,8 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
     enc_flag = cipher.encrypt(sample_flag)
     flag_hmac = cipher.compute_hmac(sample_flag)
     now = datetime.now(UTC)
+    # Raw SQLite statements take a string. The typed SQLAlchemy insert below takes a datetime.
+    sqlite_now = now.isoformat(" ")
 
     user_id = uuid.uuid4()
     chal_id = uuid.uuid4()
@@ -1108,7 +1110,7 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
                 "failed_login_count, locked_until, last_login_at, created_at, updated_at) "
                 "VALUES (:id, :u, NULL, :ph, :r, :act, 0, NULL, NULL, :c, :up)"
             ),
-            {"id": user_id.hex, "u": "miguser", "ph": "hash", "r": "member", "act": True, "c": now, "up": now},
+            {"id": user_id.hex, "u": "miguser", "ph": "hash", "r": "member", "act": True, "c": sqlite_now, "up": sqlite_now},
         )
         conn.execute(
             sa.text(
@@ -1126,8 +1128,8 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
                 "d": "desc",
                 "st": "unsolved",
                 "cb": user_id.hex,
-                "c": now,
-                "up": now,
+                "c": sqlite_now,
+                "up": sqlite_now,
             },
         )
         conn.execute(
@@ -1148,7 +1150,7 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
                 "md": "data",
                 "rp": "00/00/" + ("0" * 64) + ".bin",
                 "ub": user_id.hex,
-                "c": now,
+                "c": sqlite_now,
             },
         )
         conn.execute(
@@ -1165,7 +1167,7 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
                 "vm": "CTF{***REDACTED***}",
                 "st": "confirmed",
                 "srt": "manual",
-                "c": now,
+                "c": sqlite_now,
             },
         )
         conn.execute(
@@ -1186,7 +1188,7 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
                 "cli": "strings a.bin",
                 "out": f"found {sample_flag} in stdout",
                 "err": "",
-                "c": now,
+                "c": sqlite_now,
             },
         )
         conn.execute(
@@ -1195,7 +1197,7 @@ def test_f12_migration_0006_upgrade_downgrade_and_postgres_jsonb_sql(
                 "suggested_categories_json, notable_count, started_at, finished_at, created_at) "
                 "VALUES (:id, :cid, :fid, NULL, :st, NULL, NULL, 1, NULL, NULL, :c)"
             ),
-            {"id": run_id.hex, "cid": chal_id.hex, "fid": file_id.hex, "st": "completed", "c": now},
+            {"id": run_id.hex, "cid": chal_id.hex, "fid": file_id.hex, "st": "completed", "c": sqlite_now},
         )
         ar_tbl_seed = sa.table(
             "analysis_results",
@@ -2269,7 +2271,7 @@ def _run_redaction_isolated(
     repeats: int = 1,
     timeout_seconds: float = 3.0,
 ) -> None:
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("forkserver")
     err_q = ctx.Queue()
     proc = ctx.Process(target=_mp_run_redaction_worker, args=(text, custom_regex, repeats, err_q))
     proc.start()
@@ -3994,7 +3996,7 @@ def _mp_run_ioc_worker(raw_bytes: bytes, out_q: object) -> None:
 
 
 def _run_ioc_isolated(raw_bytes: bytes, *, timeout_seconds: float = 2.0) -> tuple[dict[str, object], float]:
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("forkserver")
     out_q = ctx.Queue()
     proc = ctx.Process(target=_mp_run_ioc_worker, args=(raw_bytes, out_q))
     proc.start()
@@ -4023,7 +4025,7 @@ def test_h6_new_01_email_ioc_linear_scaling_and_redos_resistance() -> None:
     """H6-NEW-01: Email IOC extractor and _EMAIL_RE run in linear time under adversarial inputs and preserve boundary accuracy."""
     from engines.file_analyzer.analyzer import extract_strings_and_iocs
 
-    # 1) Pathological ReDoS payloads must finish rapidly in isolated forked subprocesses
+    # 1) Pathological ReDoS payloads must finish rapidly in isolated subprocesses
     res_20k, t_20k = _run_ioc_isolated(b"a." * 20_000, timeout_seconds=2.0)
     res_50k, t_50k = _run_ioc_isolated(b"a." * 50_000, timeout_seconds=2.0)
     res_1m, t_1m = _run_ioc_isolated(b"a." * 1_000_000, timeout_seconds=2.0)
@@ -4043,8 +4045,8 @@ def test_h6_new_01_email_ioc_linear_scaling_and_redos_resistance() -> None:
         assert adv_dt < 1.5
         assert adv_res["iocs"]["emails"] == []  # type: ignore[index]
 
-    # Verify bounded _EMAIL_RE itself is also linear under forked timeout
-    ctx = multiprocessing.get_context("fork")
+    # Verify bounded _EMAIL_RE itself is also linear under the isolated process timeout
+    ctx = multiprocessing.get_context("forkserver")
     re_q = ctx.Queue()
     re_proc = ctx.Process(target=_mp_run_email_re_worker, args=("a." * 50_000, re_q))
     re_proc.start()

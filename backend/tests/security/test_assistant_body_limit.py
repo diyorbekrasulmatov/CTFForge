@@ -19,7 +19,8 @@ def assistant_endpoint(app, member_client):
         db.commit()
         path = f"/api/v1/challenges/{challenge.id}/assistant"
     headers = {"x-csrf-token": csrf, "x-expected-actor": actor, "content-type": "application/json"}
-    return path, headers, member.cookies
+    # Pass a plain mapping between Starlette’s test client and the async HTTPX client.
+    return path, headers, dict(member.cookies.items())
 
 
 def post(app, path, headers, cookies, chunks):
