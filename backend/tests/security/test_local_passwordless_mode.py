@@ -29,6 +29,11 @@ ROOT = Path(__file__).resolve().parents[3]
 _CAP_INPUT_RE = re.compile(r'name="capability"\s+value="([^"]+)"')
 
 
+def _create_local_app(settings: Settings):
+    with pytest.warns(RuntimeWarning, match=r"^Passwordless local mode enabled .*loopback single-user access only\.$"):
+        return create_app(settings)
+
+
 def _make_settings(
     tmp_path: Path,
     *,
@@ -193,7 +198,7 @@ def test_passwordless_handoff_csrf_reconnect_and_full_stack_parity(
 ) -> None:
     caplog.set_level(logging.INFO)
     settings = _make_settings(tmp_path, auth_enabled=False)
-    app = create_app(settings)
+    app = _create_local_app(settings)
     with TestClient(app) as client:
         ptr_file, html_file, cap = _read_startup_handoff(settings)
 
@@ -291,7 +296,7 @@ def test_capability_replay_concurrency_expiry_restart_and_purpose_isolation(
 ) -> None:
     # 1. Unauthorized requests, invalid capabilities, purpose mismatch, and non-DoS of active handoff file
     s = _make_settings(tmp_path / "cap1", auth_enabled=False)
-    app = create_app(s)
+    app = _create_local_app(s)
     with TestClient(app) as client:
         _, html_file, boot_cap = _read_startup_handoff(s)
 
@@ -338,12 +343,12 @@ def test_capability_replay_concurrency_expiry_restart_and_purpose_isolation(
 
     # Shutdown cleans up artifacts; cross-instance capability from app1 rejected on restarted app2
     s_restart = _make_settings(tmp_path / "restart", auth_enabled=False)
-    app1 = create_app(s_restart)
+    app1 = _create_local_app(s_restart)
     with TestClient(app1):
         _, html1, cap1 = _read_startup_handoff(s_restart)
     assert not html1.exists()
 
-    app2 = create_app(s_restart)
+    app2 = _create_local_app(s_restart)
     with TestClient(app2) as c2:
         _, html2, cap2 = _read_startup_handoff(s_restart)
         assert cap2 != cap1
@@ -366,7 +371,7 @@ def test_capability_replay_concurrency_expiry_restart_and_purpose_isolation(
         local_bootstrap_ttl_seconds=10,
         local_reconnect_ttl_seconds=10,
     )
-    app_exp = create_app(s_exp)
+    app_exp = _create_local_app(s_exp)
     now_box = [1000.0]
     monkeypatch.setattr(local_operator.time, "monotonic", lambda: now_box[0])
     with TestClient(app_exp) as c_exp:
@@ -378,7 +383,7 @@ def test_capability_replay_concurrency_expiry_restart_and_purpose_isolation(
 
 def test_passwordless_origin_host_ip_fetch_metadata_and_content_type_defenses(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path, auth_enabled=False)
-    app = create_app(settings)
+    app = _create_local_app(settings)
     with TestClient(app) as client:
         _, _, boot_cap = _read_startup_handoff(settings)
         dummy_cap = {"capability": "z" * 43}
@@ -467,7 +472,7 @@ def test_passwordless_origin_host_ip_fetch_metadata_and_content_type_defenses(tm
 
 def test_passwordless_preserves_existing_admin_and_rejects_member_or_multiuser(tmp_path: Path) -> None:
     s1 = _make_settings(tmp_path / "one", auth_enabled=False)
-    app1 = create_app(s1)
+    app1 = _create_local_app(s1)
     Base.metadata.create_all(bind=app1.state.engine)
     orig_hash = hash_password("ExistingAdminPass123!")
     with app1.state.session_factory() as db:
@@ -495,7 +500,7 @@ def test_passwordless_preserves_existing_admin_and_rejects_member_or_multiuser(t
         assert persisted.password_hash == orig_hash
 
     s2 = _make_settings(tmp_path / "member_only", auth_enabled=False)
-    app2 = create_app(s2)
+    app2 = _create_local_app(s2)
     Base.metadata.create_all(bind=app2.state.engine)
     with app2.state.session_factory() as db:
         db.add(User(username="member", password_hash=hash_password("MemberPass123!"), role="member", is_active=True))
@@ -505,7 +510,7 @@ def test_passwordless_preserves_existing_admin_and_rejects_member_or_multiuser(t
             pass
 
     s3 = _make_settings(tmp_path / "multi", auth_enabled=False)
-    app3 = create_app(s3)
+    app3 = _create_local_app(s3)
     Base.metadata.create_all(bind=app3.state.engine)
     with app3.state.session_factory() as db:
         db.add(User(username="admin", password_hash=hash_password("AdminPass123!"), role="admin", is_active=True))
@@ -519,7 +524,7 @@ def test_passwordless_preserves_existing_admin_and_rejects_member_or_multiuser(t
 def test_transition_passwordless_to_authenticated_revokes_local_sessions(tmp_path: Path) -> None:
     db_file = tmp_path / "shared.db"
     s_local = _make_settings(tmp_path, auth_enabled=False, database_url=f"sqlite:///{db_file}")
-    app_local = create_app(s_local)
+    app_local = _create_local_app(s_local)
     with TestClient(app_local) as client_local:
         _, _, cap = _read_startup_handoff(s_local)
         boot = client_local.post("/api/v1/auth/local-session/handoff", data={"capability": cap}, follow_redirects=False)
@@ -657,7 +662,7 @@ def test_r2_3_port_isolated_cleanup_invalid_pointers_and_referrer_headers(tmp_pa
 
     # Handoff 303 redirect and reconnect responses explicitly enforce Referrer-Policy: no-referrer
     s = _make_settings(tmp_path / "hdr", auth_enabled=False, api_port=8085)
-    app = create_app(s)
+    app = _create_local_app(s)
     with TestClient(app) as client:
         _, _, boot_cap = _read_startup_handoff(s)
         boot = client.post(

@@ -779,7 +779,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             else await run_in_threadpool(_sanitize_validation_errors, exc.errors())
         )
         return _error_response(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Request validation failed",
             code="validation_error",
             details=safe_details,

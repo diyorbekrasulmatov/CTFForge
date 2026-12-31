@@ -281,7 +281,7 @@ def configure_provider_profile(
         validated_base_url = validate_provider_base_url(payload.profile, payload.base_url)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from None
 
@@ -314,7 +314,7 @@ def configure_provider_profile(
         model_name = validate_model_name(payload.profile, model_name)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from None
     now = utc_now()
@@ -429,7 +429,7 @@ def upsert_setting(
     if payload.is_secret:
         if not isinstance(payload.value, str) or not payload.value.strip():
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Secret setting value must be a non-empty string",
             )
         row.value_json = None

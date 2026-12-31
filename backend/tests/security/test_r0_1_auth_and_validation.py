@@ -268,7 +268,8 @@ def test_r01_logout_cookie_parity_secure_and_nonsecure(tmp_path: Path) -> None:
             assert "max-age=0" in logout_sc.lower() or "1970" in logout_sc
 
             # Replaying previously issued session cookie is rejected even if manually sent
-            replay = cli.get("/api/v1/auth/me", cookies={"ctfforge_session": raw_cookie})
+            cli.cookies.set("ctfforge_session", raw_cookie)
+            replay = cli.get("/api/v1/auth/me")
             assert replay.status_code == 401
             with app.state.session_factory() as db:
                 sess = db.scalar(select(SessionRecord))
